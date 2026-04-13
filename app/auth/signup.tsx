@@ -9,12 +9,13 @@ import {
   SafeAreaView,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { supabase } from "../../lib/supabase";
 import GoogleSignInButton from "../../components/ui/GoogleSignInButton";
+import ResponsiveContainer from "../../components/ui/ResponsiveContainer";
+import ResponsiveCard from "../../components/ui/ResponsiveCard";
 
 export default function SignupScreen() {
   const [email, setEmail] = useState("");
@@ -66,11 +67,7 @@ export default function SignupScreen() {
           style={styles.flex}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          <ScrollView
-            contentContainerStyle={styles.scrollContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
+          <ResponsiveContainer maxWidth={1180} contentStyle={styles.pageContent}>
             <View style={styles.headerWrap}>
               <View style={styles.logoBadge}>
                 <Text style={styles.logoText}>N</Text>
@@ -82,94 +79,117 @@ export default function SignupScreen() {
               </Text>
             </View>
 
-            <LinearGradient
-              colors={["#7466F6", "#55B7F3", "#74D89A"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.heroCard}
-            >
-              <Text style={styles.heroTitle}>Join Now</Text>
-              <Text style={styles.heroText}>
-                Build your profile, connect with neighbours, and post or respond
-                to help requests.
-              </Text>
-            </LinearGradient>
-
-            <View style={styles.formCard}>
-              <Text style={styles.formTitle}>Sign Up</Text>
-
-              <View style={styles.inputBlock}>
-                <Text style={styles.label}>Email</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Enter your email"
-                  placeholderTextColor="#7D86A5"
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  value={email}
-                  onChangeText={setEmail}
-                />
-              </View>
-
-              <View style={styles.inputBlock}>
-                <Text style={styles.label}>Password</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Create a password"
-                  placeholderTextColor="#7D86A5"
-                  secureTextEntry
-                  value={password}
-                  onChangeText={setPassword}
-                />
-              </View>
-
-              <TouchableOpacity
-                style={[styles.signupButton, disabled && styles.disabledButton]}
-                onPress={handleSignup}
-                disabled={disabled}
-                activeOpacity={0.9}
-              >
+            <View style={styles.mainGrid}>
+              <View style={styles.leftColumn}>
                 <LinearGradient
-                  colors={["#F06FA6", "#FF9C5B"]}
+                  colors={["#7466F6", "#55B7F3", "#74D89A"]}
                   start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.signupGradient}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.heroCard}
                 >
-                  <Text style={styles.signupButtonText}>
-                    {loading ? "Creating..." : "Sign Up"}
+                  <Text style={styles.heroEyebrow}>CREATE ACCOUNT</Text>
+                  <Text style={styles.heroTitle}>Join Now</Text>
+                  <Text style={styles.heroText}>
+                    Build your profile, connect with neighbours, and post or
+                    respond to help requests.
                   </Text>
+
+                  <View style={styles.heroPoints}>
+                    <View style={styles.heroPoint}>
+                      <View style={styles.heroDot} />
+                      <Text style={styles.heroPointText}>Create your profile</Text>
+                    </View>
+                    <View style={styles.heroPoint}>
+                      <View style={styles.heroDot} />
+                      <Text style={styles.heroPointText}>Connect locally</Text>
+                    </View>
+                    <View style={styles.heroPoint}>
+                      <View style={styles.heroDot} />
+                      <Text style={styles.heroPointText}>Share or answer requests</Text>
+                    </View>
+                  </View>
                 </LinearGradient>
-              </TouchableOpacity>
 
-              <View style={styles.dividerRow}>
-                <View style={styles.divider} />
-                <Text style={styles.dividerText}>OR</Text>
-                <View style={styles.divider} />
+                <ResponsiveCard style={styles.bottomCard}>
+                  <Text style={styles.bottomCardTitle}>Start fast</Text>
+                  <Text style={styles.bottomCardText}>
+                    If signup returns a session, profile setup continues
+                    immediately. Otherwise email verification sends the user back
+                    to login.
+                  </Text>
+                </ResponsiveCard>
               </View>
 
-              <View style={styles.googleWrap}>
-                <GoogleSignInButton mode="signup" />
+              <View style={styles.rightColumn}>
+                <ResponsiveCard style={styles.formCard}>
+                  <Text style={styles.formTitle}>Sign Up</Text>
+
+                  <View style={styles.inputBlock}>
+                    <Text style={styles.label}>Email</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Enter your email"
+                      placeholderTextColor="#7D86A5"
+                      autoCapitalize="none"
+                      keyboardType="email-address"
+                      value={email}
+                      onChangeText={setEmail}
+                    />
+                  </View>
+
+                  <View style={styles.inputBlock}>
+                    <Text style={styles.label}>Password</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Create a password"
+                      placeholderTextColor="#7D86A5"
+                      secureTextEntry
+                      value={password}
+                      onChangeText={setPassword}
+                    />
+                  </View>
+
+                  <TouchableOpacity
+                    style={[styles.signupButton, disabled && styles.disabledButton]}
+                    onPress={handleSignup}
+                    disabled={disabled}
+                    activeOpacity={0.9}
+                  >
+                    <LinearGradient
+                      colors={["#F06FA6", "#FF9C5B"]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.signupGradient}
+                    >
+                      <Text style={styles.signupButtonText}>
+                        {loading ? "Creating..." : "Sign Up"}
+                      </Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+
+                  <View style={styles.dividerRow}>
+                    <View style={styles.divider} />
+                    <Text style={styles.dividerText}>OR</Text>
+                    <View style={styles.divider} />
+                  </View>
+
+                  <View style={styles.googleWrap}>
+                    <GoogleSignInButton mode="signup" />
+                  </View>
+
+                  <TouchableOpacity
+                    onPress={() => router.push("/auth/login")}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.link}>
+                      Already have an account?{" "}
+                      <Text style={styles.linkBold}>Login</Text>
+                    </Text>
+                  </TouchableOpacity>
+                </ResponsiveCard>
               </View>
-
-              <TouchableOpacity
-                onPress={() => router.push("/auth/login")}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.link}>
-                  Already have an account?{" "}
-                  <Text style={styles.linkBold}>Login</Text>
-                </Text>
-              </TouchableOpacity>
             </View>
-
-            <View style={styles.bottomCard}>
-              <Text style={styles.bottomCardTitle}>Start fast</Text>
-              <Text style={styles.bottomCardText}>
-                After signup, profile setup can continue directly if a session is
-                returned. Otherwise email verification will send you back to login.
-              </Text>
-            </View>
-          </ScrollView>
+          </ResponsiveContainer>
         </KeyboardAvoidingView>
       </View>
     </SafeAreaView>
@@ -188,20 +208,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#EEF0F7",
   },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 20,
+  pageContent: {
     paddingTop: 20,
     paddingBottom: 36,
   },
   headerWrap: {
     alignItems: "center",
-    marginBottom: 20,
+    marginBottom: 24,
   },
   logoBadge: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
+    width: 54,
+    height: 54,
+    borderRadius: 16,
     backgroundColor: "#E8E2F8",
     borderWidth: 1,
     borderColor: "#DDD7F2",
@@ -210,12 +228,12 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   logoText: {
-    fontSize: 20,
+    fontSize: 24,
     fontWeight: "900",
     color: "#16213E",
   },
   appTitle: {
-    fontSize: 20,
+    fontSize: Platform.OS === "web" ? 24 : 20,
     fontWeight: "900",
     letterSpacing: 1.4,
     color: "#0F1D3D",
@@ -226,37 +244,74 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#606A86",
     textAlign: "center",
+    maxWidth: 640,
+  },
+  mainGrid: {
+    width: "100%",
+    flexDirection: Platform.OS === "web" ? "row" : "column",
+    alignItems: "stretch",
+    gap: 18,
+  },
+  leftColumn: {
+    flex: Platform.OS === "web" ? 1.05 : undefined,
+    gap: 18,
+  },
+  rightColumn: {
+    flex: Platform.OS === "web" ? 0.95 : undefined,
   },
   heroCard: {
+    minHeight: Platform.OS === "web" ? 320 : undefined,
     borderRadius: 28,
-    padding: 24,
-    marginBottom: 18,
+    padding: Platform.OS === "web" ? 32 : 24,
+    justifyContent: "center",
     shadowColor: "#7B7FD6",
     shadowOpacity: 0.16,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
+  heroEyebrow: {
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1.6,
+    color: "rgba(255,255,255,0.82)",
+    marginBottom: 10,
+  },
   heroTitle: {
-    fontSize: 34,
+    fontSize: Platform.OS === "web" ? 42 : 34,
     fontWeight: "900",
     color: "#FFFFFF",
-    marginBottom: 8,
+    marginBottom: 10,
   },
   heroText: {
     fontSize: 16,
     lineHeight: 24,
     color: "rgba(255,255,255,0.95)",
+    maxWidth: 520,
+  },
+  heroPoints: {
+    marginTop: 24,
+    gap: 10,
+  },
+  heroPoint: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  heroDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 999,
+    backgroundColor: "#FFFFFF",
+    marginRight: 10,
+  },
+  heroPointText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
   },
   formCard: {
     backgroundColor: "#F6F2FF",
     borderRadius: 28,
-    padding: 20,
-    shadowColor: "#8E97B8",
-    shadowOpacity: 0.12,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
   },
   formTitle: {
     fontSize: 28,
@@ -282,6 +337,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     fontSize: 15,
     color: "#16213E",
+    width: "100%",
   },
   signupButton: {
     borderRadius: 18,
@@ -333,10 +389,7 @@ const styles = StyleSheet.create({
     fontWeight: "900",
   },
   bottomCard: {
-    marginTop: 18,
     backgroundColor: "#1C2740",
-    borderRadius: 24,
-    padding: 18,
   },
   bottomCardTitle: {
     fontSize: 18,
