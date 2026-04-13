@@ -9,6 +9,7 @@ import {
   SafeAreaView,
   KeyboardAvoidingView,
   Platform,
+  useWindowDimensions,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
@@ -21,6 +22,9 @@ export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 900;
 
   const disabled = useMemo(() => loading, [loading]);
 
@@ -64,22 +68,40 @@ export default function LoginScreen() {
                 <Text style={styles.logoText}>N</Text>
               </View>
 
-              <Text style={styles.appTitle}>NEIGHBOURHOOD HELP NETWORK</Text>
+              <Text style={[styles.appTitle, { fontSize: isDesktop ? 24 : 20 }]}>
+                NEIGHBOURHOOD HELP NETWORK
+              </Text>
+
               <Text style={styles.subtitle}>
                 Sign in to continue into your community dashboard
               </Text>
             </View>
 
-            <View style={styles.mainGrid}>
-              <View style={styles.leftColumn}>
+            <View
+              style={[
+                styles.mainGrid,
+                {
+                  flexDirection: isDesktop ? "row" : "column",
+                },
+              ]}
+            >
+              <View style={[styles.leftColumn, !isDesktop && styles.mobileSection]}>
                 <LinearGradient
                   colors={["#7466F6", "#55B7F3", "#74D89A"]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
-                  style={styles.heroCard}
+                  style={[
+                    styles.heroCard,
+                    {
+                      minHeight: isDesktop ? 320 : undefined,
+                      padding: isDesktop ? 32 : 24,
+                    },
+                  ]}
                 >
                   <Text style={styles.heroEyebrow}>COMMUNITY ACCESS</Text>
-                  <Text style={styles.heroTitle}>Welcome Back</Text>
+                  <Text style={[styles.heroTitle, { fontSize: isDesktop ? 42 : 34 }]}>
+                    Welcome Back
+                  </Text>
                   <Text style={styles.heroText}>
                     Track requests, messages, and neighbourhood activity in one
                     place.
@@ -104,8 +126,8 @@ export default function LoginScreen() {
                 <ResponsiveCard style={styles.bottomCard}>
                   <Text style={styles.bottomCardTitle}>Fast access</Text>
                   <Text style={styles.bottomCardText}>
-                    Clean layout, better spacing, and stronger desktop behavior
-                    without breaking mobile view.
+                    Clean layout, better spacing, and stronger mobile and desktop
+                    behavior.
                   </Text>
                 </ResponsiveCard>
               </View>
@@ -222,7 +244,6 @@ const styles = StyleSheet.create({
     color: "#16213E",
   },
   appTitle: {
-    fontSize: Platform.OS === "web" ? 24 : 20,
     fontWeight: "900",
     letterSpacing: 1.4,
     color: "#0F1D3D",
@@ -237,21 +258,21 @@ const styles = StyleSheet.create({
   },
   mainGrid: {
     width: "100%",
-    flexDirection: Platform.OS === "web" ? "row" : "column",
     alignItems: "stretch",
     gap: 18,
   },
   leftColumn: {
-    flex: Platform.OS === "web" ? 1.05 : undefined,
+    flex: 1.05,
     gap: 18,
   },
   rightColumn: {
-    flex: Platform.OS === "web" ? 0.95 : undefined,
+    flex: 0.95,
+  },
+  mobileSection: {
+    marginBottom: 0,
   },
   heroCard: {
-    minHeight: Platform.OS === "web" ? 320 : undefined,
     borderRadius: 28,
-    padding: Platform.OS === "web" ? 32 : 24,
     justifyContent: "center",
     shadowColor: "#7B7FD6",
     shadowOpacity: 0.16,
@@ -267,7 +288,6 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   heroTitle: {
-    fontSize: Platform.OS === "web" ? 42 : 34,
     fontWeight: "900",
     color: "#FFFFFF",
     marginBottom: 10,

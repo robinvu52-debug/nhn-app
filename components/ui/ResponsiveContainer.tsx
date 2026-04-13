@@ -1,11 +1,11 @@
 import React from "react";
 import {
-  Platform,
   ScrollView,
   StyleProp,
   StyleSheet,
   View,
   ViewStyle,
+  useWindowDimensions,
 } from "react-native";
 
 type Props = {
@@ -21,6 +21,9 @@ export default function ResponsiveContainer({
   padded = true,
   contentStyle,
 }: Props) {
+  const { width } = useWindowDimensions();
+  const isLargeScreen = width >= 900;
+
   return (
     <ScrollView
       style={styles.screen}
@@ -32,8 +35,8 @@ export default function ResponsiveContainer({
         style={[
           styles.inner,
           {
-            maxWidth: Platform.OS === "web" ? maxWidth : undefined,
-            paddingHorizontal: padded ? (Platform.OS === "web" ? 24 : 16) : 0,
+            maxWidth: isLargeScreen ? maxWidth : undefined,
+            paddingHorizontal: padded ? (isLargeScreen ? 24 : 16) : 0,
           },
           contentStyle,
         ]}
