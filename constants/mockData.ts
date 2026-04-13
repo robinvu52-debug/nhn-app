@@ -1,0 +1,43 @@
+import { HelpRequest } from "../types";
+
+export const mockRequests: HelpRequest[] = [
+  {
+    id: "1",
+    title: "Need help moving a small sofa",
+    description: "Need one nearby person for around 20 minutes this afternoon.",
+    category: "moving",
+    suburb: "Marrickville",
+    latitude: -33.911,
+    longitude: 151.154,
+    urgent: false,
+    createdAt: new Date().toISOString(),
+    createdBy: "user_1",
+    status: "open",
+  },
+  {
+    id: "2",
+    title: "Need a screwdriver set urgently",
+    description: "Need to fix a loose cabinet hinge tonight.",
+    category: "tools",
+    suburb: "Petersham",
+    latitude: -33.894,
+    longitude: 151.155,
+    urgent: true,
+    createdAt: new Date().toISOString(),
+    createdBy: "user_2",
+    status: "open",
+  },
+  {
+    id: "3",
+    title: "Need help carrying grocery bags upstairs",
+    description: "Just need a second pair of hands for 10 minutes.",
+    category: "other",
+    suburb: "Haymarket",
+    latitude: -33.878,
+    longitude: 151.206,
+    urgent: false,
+    createdAt: new Date().toISOString(),
+    createdBy: "user_3",
+    status: "open",
+  },
+];
