@@ -9,10 +9,15 @@ import {
   RefreshControl,
   Animated,
   Easing,
+  useWindowDimensions,
+  Alert,
+  DimensionValue,
 } from "react-native";
 import { useFocusEffect, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { supabase } from "../../lib/supabase";
+import ResponsiveContainer from "../../components/ui/ResponsiveContainer";
+import { getOrCreateConversation } from "../../lib/messages";
 
 const nearbySuburbMap: Record<string, string[]> = {
   Belmore: ["Bankstown", "Burwood", "Strathfield", "Ashfield"],
@@ -58,6 +63,9 @@ type RequestItem = {
   boost_level?: string | null;
   requester: Profile | Profile[] | null;
 };
+
+type FeedMode = "nearby" | "latest" | "none";
+type FeedFilter = "all" | "boosted" | "urgent" | "nearby";
 
 function normalize(value: string | null | undefined) {
   return (value || "").trim().toLowerCase();
@@ -132,8 +140,29 @@ function isBoostActive(expires?: string | null) {
   return new Date(expires).getTime() > Date.now();
 }
 
+function isUrgentRequest(item: RequestItem) {
+  const text = `${item.title || ""} ${item.description || ""}`.toLowerCase();
+  const urgentKeywords = [
+    "urgent",
+    "asap",
+    "emergency",
+    "immediately",
+    "medical",
+    "help now",
+    "critical",
+  ];
+
+  return urgentKeywords.some((keyword) => text.includes(keyword));
+}
+
 function sortRequests(requests: RequestItem[]) {
   return [...requests].sort((a, b) => {
+    const aUrgent = isUrgentRequest(a);
+    const bUrgent = isUrgentRequest(b);
+
+    if (aUrgent && !bUrgent) return -1;
+    if (!aUrgent && bUrgent) return 1;
+
     const aActive = !!a.is_boosted && isBoostActive(a.boost_expires_at);
     const bActive = !!b.is_boosted && isBoostActive(b.boost_expires_at);
 
@@ -165,6 +194,7 @@ async function getFeedRequests(userId: string) {
     console.log("Profile fetch error:", profileError);
     return {
       currentSuburb: "",
+      nearbySuburbs: [] as string[],
       requests: [] as RequestItem[],
       mode: "none" as const,
     };
@@ -172,7 +202,8 @@ async function getFeedRequests(userId: string) {
 
   const mySuburbRaw = myProfile?.suburb || "";
   const mySuburb = normalize(mySuburbRaw);
-  const nearbySuburbs = (nearbySuburbMap[mySuburbRaw] || []).map(normalize);
+  const nearbySuburbsRaw = nearbySuburbMap[mySuburbRaw] || [];
+  const nearbySuburbs = nearbySuburbsRaw.map(normalize);
 
   const { data: allRequests, error: requestsError } = await supabase
     .from("requests")
@@ -204,6 +235,7 @@ async function getFeedRequests(userId: string) {
     console.log("Requests fetch error:", requestsError);
     return {
       currentSuburb: mySuburbRaw,
+      nearbySuburbs: nearbySuburbsRaw,
       requests: [] as RequestItem[],
       mode: "none" as const,
     };
@@ -216,6 +248,7 @@ async function getFeedRequests(userId: string) {
   if (!mySuburb) {
     return {
       currentSuburb: mySuburbRaw,
+      nearbySuburbs: nearbySuburbsRaw,
       requests: sortRequests(requests.slice(0, 30)),
       mode: "latest" as const,
     };
@@ -240,6 +273,7 @@ async function getFeedRequests(userId: string) {
   if (merged.length > 0) {
     return {
       currentSuburb: mySuburbRaw,
+      nearbySuburbs: nearbySuburbsRaw,
       requests: sortRequests(merged),
       mode: "nearby" as const,
     };
@@ -247,12 +281,23 @@ async function getFeedRequests(userId: string) {
 
   return {
     currentSuburb: mySuburbRaw,
+    nearbySuburbs: nearbySuburbsRaw,
     requests: sortRequests(requests.slice(0, 30)),
     mode: "latest" as const,
   };
 }
 
-function FeedCard({ item, index }: { item: RequestItem; index: number }) {
+function FeedCard({
+  item,
+  index,
+  cardWidth,
+  compactActions,
+}: {
+  item: RequestItem;
+  index: number;
+  cardWidth: DimensionValue;
+  compactActions: boolean;
+}) {
   const requester = getSingleRequester(item.requester);
 
   const displayName =
@@ -264,7 +309,9 @@ function FeedCard({ item, index }: { item: RequestItem; index: number }) {
   const displaySuburb = item.suburb || requester?.suburb || "Unknown suburb";
   const statusColors = getStatusColors(item.status);
   const boostActive = !!item.is_boosted && isBoostActive(item.boost_expires_at);
+  const urgent = isUrgentRequest(item);
 
+  const [startingChat, setStartingChat] = useState(false);
   const scale = useRef(new Animated.Value(1)).current;
 
   const pastelCardThemes = [
@@ -292,9 +339,57 @@ function FeedCard({ item, index }: { item: RequestItem; index: number }) {
 
   const theme = pastelCardThemes[index % pastelCardThemes.length];
 
+  const animatedCardStyle = {
+    width: cardWidth as DimensionValue,
+    transform: [{ scale }],
+  } as const;
+
   const goToProfile = () => {
     if (!item.user_id) return;
     router.push(`/profile/${item.user_id}`);
+  };
+
+  const goToBoost = () => {
+    router.push(`/request/boost/${item.id}`);
+  };
+
+  const handleOfferHelp = async () => {
+    if (!item.user_id || startingChat) return;
+
+    try {
+      setStartingChat(true);
+
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser();
+
+      if (error || !user) {
+        Alert.alert("Error", "You need to be logged in to message.");
+        return;
+      }
+
+      const conversationId = await getOrCreateConversation(user.id, item.user_id);
+
+      router.push({
+        pathname: "/messages/[id]",
+        params: {
+          id: conversationId,
+          requestId: item.id,
+          requestTitle: item.title || "",
+          requestDescription: item.description || "",
+          requestAddress: item.address || "",
+          requestSuburb: item.suburb || "",
+          requestStatus: item.status || "",
+          requestOwnerId: item.user_id || "",
+        },
+      });
+    } catch (error) {
+      console.log("Start conversation error", error);
+      Alert.alert("Error", "Could not open chat right now.");
+    } finally {
+      setStartingChat(false);
+    }
   };
 
   const onPressIn = () => {
@@ -316,14 +411,18 @@ function FeedCard({ item, index }: { item: RequestItem; index: number }) {
   };
 
   return (
-    <Animated.View style={[styles.cardWrap, { transform: [{ scale }] }]}>
+    <Animated.View style={[styles.cardWrap, animatedCardStyle]}>
       <View
         style={[
           styles.card,
           {
             backgroundColor: theme.bg,
-            borderColor: boostActive ? "#7C5CFF" : theme.border,
-            borderWidth: boostActive ? 2 : 1,
+            borderColor: urgent
+              ? "#F97316"
+              : boostActive
+              ? "#7C5CFF"
+              : theme.border,
+            borderWidth: urgent || boostActive ? 2 : 1,
           },
         ]}
       >
@@ -366,13 +465,21 @@ function FeedCard({ item, index }: { item: RequestItem; index: number }) {
           </View>
         </View>
 
-        {boostActive && (
-          <View style={styles.boostBadge}>
-            <Text style={styles.boostBadgeText}>
-              BOOSTED • {item.boost_level || "active"}
-            </Text>
-          </View>
-        )}
+        <View style={styles.badgeRow}>
+          {urgent && (
+            <View style={styles.urgentBadge}>
+              <Text style={styles.urgentBadgeText}>URGENT</Text>
+            </View>
+          )}
+
+          {boostActive && (
+            <View style={styles.boostBadge}>
+              <Text style={styles.boostBadgeText}>
+                BOOSTED • {item.boost_level || "active"}
+              </Text>
+            </View>
+          )}
+        </View>
 
         <Text style={styles.requestTitle}>{item.title}</Text>
 
@@ -410,33 +517,123 @@ function FeedCard({ item, index }: { item: RequestItem; index: number }) {
           </View>
         </View>
 
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={goToProfile}
-          onPressIn={onPressIn}
-          onPressOut={onPressOut}
-          style={styles.helpBtnOuter}
-        >
-          <LinearGradient
-            colors={["#F16FAA", "#F89A50"]}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={styles.helpBtn}
+        <View style={[styles.actionRow, compactActions && styles.actionRowCompact]}>
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={goToProfile}
+            onPressIn={onPressIn}
+            onPressOut={onPressOut}
+            style={[
+              styles.actionBtnOuter,
+              compactActions && styles.actionBtnCompactFull,
+            ]}
           >
-            <Text style={styles.helpBtnText}>View profile</Text>
-          </LinearGradient>
-        </TouchableOpacity>
+            <LinearGradient
+              colors={["#F16FAA", "#F89A50"]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={styles.actionBtn}
+            >
+              <Text style={styles.actionBtnText}>View profile</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={handleOfferHelp}
+            style={[
+              styles.secondaryBtn,
+              compactActions && styles.secondaryBtnCompactHalf,
+            ]}
+          >
+            <Text style={styles.secondaryBtnText}>
+              {startingChat ? "Opening..." : "Offer help"}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={goToBoost}
+            style={[
+              styles.secondaryBtn,
+              urgent && styles.secondaryBtnUrgent,
+              compactActions && styles.secondaryBtnCompactHalf,
+            ]}
+          >
+            <Text style={styles.secondaryBtnText}>Boost view</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </Animated.View>
   );
 }
 
+function BackgroundEffects({
+  float1,
+  float2,
+}: {
+  float1: Animated.Value;
+  float2: Animated.Value;
+}) {
+  const bubble1Style = {
+    transform: [
+      {
+        translateX: float1.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-8, 18],
+        }),
+      },
+      {
+        translateY: float1.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0, 18],
+        }),
+      },
+    ],
+  };
+
+  const bubble2Style = {
+    transform: [
+      {
+        translateX: float2.interpolate({
+          inputRange: [0, 1],
+          outputRange: [10, -18],
+        }),
+      },
+      {
+        translateY: float2.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0, 24],
+        }),
+      },
+    ],
+  };
+
+  return (
+    <View pointerEvents="none" style={styles.bgWrap}>
+      <Animated.View style={[styles.bubbleOne, bubble1Style]} />
+      <Animated.View style={[styles.bubbleTwo, bubble2Style]} />
+      <View style={styles.softShapeOne} />
+      <View style={styles.softShapeTwo} />
+      <View style={styles.softCircleBottom} />
+    </View>
+  );
+}
+
 export default function FeedScreen() {
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 1000;
+  const isTablet = width >= 680 && width < 1000;
+  const isPhone = width < 680;
+  const cardWidth: DimensionValue = isDesktop ? "49%" : "100%";
+
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [currentSuburb, setCurrentSuburb] = useState("");
-  const [feedMode, setFeedMode] = useState<"nearby" | "latest" | "none">("none");
+  const [nearbySuburbs, setNearbySuburbs] = useState<string[]>([]);
+  const [feedMode, setFeedMode] = useState<FeedMode>("none");
+  const [activeFilter, setActiveFilter] = useState<FeedFilter>("all");
 
   const float1 = useRef(new Animated.Value(0)).current;
   const float2 = useRef(new Animated.Value(0)).current;
@@ -454,6 +651,7 @@ export default function FeedScreen() {
         console.log("User fetch error:", userError);
         setRequests([]);
         setCurrentSuburb("");
+        setNearbySuburbs([]);
         setFeedMode("none");
         return;
       }
@@ -461,11 +659,13 @@ export default function FeedScreen() {
       const result = await getFeedRequests(user.id);
       setRequests(result.requests);
       setCurrentSuburb(result.currentSuburb);
+      setNearbySuburbs(result.nearbySuburbs);
       setFeedMode(result.mode);
     } catch (error) {
       console.log("Feed load crash:", error);
       setRequests([]);
       setCurrentSuburb("");
+      setNearbySuburbs([]);
       setFeedMode("none");
     } finally {
       setLoading(false);
@@ -545,6 +745,40 @@ export default function FeedScreen() {
     ).length;
   }, [requests]);
 
+  const urgentCount = useMemo(() => {
+    return requests.filter((r) => isUrgentRequest(r)).length;
+  }, [requests]);
+
+  const filteredRequests = useMemo(() => {
+    if (activeFilter === "boosted") {
+      return requests.filter(
+        (r) => !!r.is_boosted && isBoostActive(r.boost_expires_at)
+      );
+    }
+
+    if (activeFilter === "urgent") {
+      return requests.filter((r) => isUrgentRequest(r));
+    }
+
+    if (activeFilter === "nearby") {
+      if (feedMode === "nearby") return requests;
+      return requests.filter((r) => {
+        const requester = getSingleRequester(r.requester);
+        const suburbToCheck = normalize(r.suburb || requester?.suburb);
+        return nearbySuburbs.map(normalize).includes(suburbToCheck);
+      });
+    }
+
+    return requests;
+  }, [activeFilter, feedMode, nearbySuburbs, requests]);
+
+  const filterOptions: { key: FeedFilter; label: string }[] = [
+    { key: "all", label: "All" },
+    { key: "nearby", label: "Nearby" },
+    { key: "urgent", label: "Urgent" },
+    { key: "boosted", label: "Boosted" },
+  ];
+
   if (loading) {
     return (
       <View style={styles.center}>
@@ -563,7 +797,8 @@ export default function FeedScreen() {
         <View style={styles.emptyCard}>
           <Text style={styles.emptyTitle}>Nothing here yet</Text>
           <Text style={styles.emptyText}>
-            No community requests found right now. Pull to refresh or add some test data.
+            No community requests found right now. Pull to refresh or add some
+            test data.
           </Text>
         </View>
       </View>
@@ -574,100 +809,147 @@ export default function FeedScreen() {
     <View style={styles.container}>
       <BackgroundEffects float1={float1} float2={float2} />
 
-      <LinearGradient
-        colors={["#7863F1", "#56B7F1", "#74D692"]}
-        start={{ x: 0, y: 0.1 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.hero}
-      >
-        <View style={styles.heroBadge}>
-          <Text style={styles.heroBadgeText}>Community Feed</Text>
-        </View>
-
-        <Text style={styles.title}>Friendly Feed</Text>
-        <Text style={styles.subtitle}>{headerText}</Text>
-
-        <View style={styles.statsRow}>
-          <View style={[styles.statBox, styles.statBoxLavender]}>
-            <Text style={styles.statValueDark}>{requests.length}</Text>
-            <Text style={styles.statLabelDark}>Requests</Text>
+      <ResponsiveContainer maxWidth={1180} contentStyle={styles.pageContent}>
+        <LinearGradient
+          colors={["#7863F1", "#56B7F1", "#74D692"]}
+          start={{ x: 0, y: 0.1 }}
+          end={{ x: 1, y: 1 }}
+          style={[
+            styles.hero,
+            {
+              paddingHorizontal: isDesktop ? 24 : 18,
+            },
+          ]}
+        >
+          <View style={styles.heroBadge}>
+            <Text style={styles.heroBadgeText}>Community Feed</Text>
           </View>
 
-          <View style={[styles.statBox, styles.statBoxBlue]}>
-            <Text style={styles.statValueDark}>
-              {boostedCount > 0 ? `${boostedCount} Boosted` : feedMode === "nearby" ? "Nearby" : "Recent"}
+          <Text style={[styles.title, { fontSize: isDesktop ? 34 : 30 }]}>
+            Friendly Feed
+          </Text>
+          <Text style={styles.subtitle}>{headerText}</Text>
+
+          <View
+            style={[
+              styles.statsRow,
+              { flexDirection: isTablet || isDesktop ? "row" : "column" },
+            ]}
+          >
+            <View style={[styles.statBox, styles.statBoxLavender]}>
+              <Text style={styles.statValueDark}>{requests.length}</Text>
+              <Text style={styles.statLabelDark}>Requests</Text>
+            </View>
+
+            <View style={[styles.statBox, styles.statBoxBlue]}>
+              <Text style={styles.statValueDark}>
+                {boostedCount > 0
+                  ? `${boostedCount} Boosted`
+                  : feedMode === "nearby"
+                  ? "Nearby"
+                  : "Recent"}
+              </Text>
+              <Text style={styles.statLabelDark}>Showing</Text>
+            </View>
+
+            <View style={[styles.statBox, styles.statBoxWarm]}>
+              <Text style={styles.statValueDark}>{urgentCount}</Text>
+              <Text style={styles.statLabelDark}>Urgent</Text>
+            </View>
+          </View>
+
+          <Text style={styles.heroSupportText}>
+            Faster discovery, less user effort, and higher visibility for urgent
+            or boosted community requests.
+          </Text>
+        </LinearGradient>
+
+        <View style={styles.filterRow}>
+          {filterOptions.map((option) => {
+            const active = activeFilter === option.key;
+            return (
+              <TouchableOpacity
+                key={option.key}
+                activeOpacity={0.9}
+                style={[styles.filterChip, active && styles.filterChipActive]}
+                onPress={() => setActiveFilter(option.key)}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    active && styles.filterChipTextActive,
+                  ]}
+                >
+                  {option.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <View
+          style={[
+            styles.insightRow,
+            { flexDirection: isDesktop ? "row" : "column" },
+          ]}
+        >
+          <View style={[styles.insightCard, isDesktop && styles.insightCardDesktop]}>
+            <Text style={styles.insightTitle}>Nearby Help</Text>
+            <Text style={styles.insightText}>
+              Prioritises local suburbs first so users can respond faster and
+              reduce travel effort.
             </Text>
-            <Text style={styles.statLabelDark}>Showing</Text>
+          </View>
+
+          <View style={[styles.insightCard, isDesktop && styles.insightCardDesktop]}>
+            <Text style={styles.insightTitle}>Boost Visibility</Text>
+            <Text style={styles.insightText}>
+              Boosted requests stay visible longer and surface higher in the feed.
+            </Text>
+          </View>
+
+          <View style={[styles.insightCard, isDesktop && styles.insightCardDesktop]}>
+            <Text style={styles.insightTitle}>Urgent Signals</Text>
+            <Text style={styles.insightText}>
+              Time-sensitive requests are highlighted to improve response speed.
+            </Text>
           </View>
         </View>
-      </LinearGradient>
 
-      <FlatList
-        data={requests}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor="#7A5AF8"
-          />
-        }
-        renderItem={({ item, index }) => <FeedCard item={item} index={index} />}
-      />
-    </View>
-  );
-}
-
-function BackgroundEffects({
-  float1,
-  float2,
-}: {
-  float1: Animated.Value;
-  float2: Animated.Value;
-}) {
-  const bubble1Style = {
-    transform: [
-      {
-        translateX: float1.interpolate({
-          inputRange: [0, 1],
-          outputRange: [-8, 18],
-        }),
-      },
-      {
-        translateY: float1.interpolate({
-          inputRange: [0, 1],
-          outputRange: [0, 18],
-        }),
-      },
-    ],
-  };
-
-  const bubble2Style = {
-    transform: [
-      {
-        translateX: float2.interpolate({
-          inputRange: [0, 1],
-          outputRange: [10, -18],
-        }),
-      },
-      {
-        translateY: float2.interpolate({
-          inputRange: [0, 1],
-          outputRange: [0, 24],
-        }),
-      },
-    ],
-  };
-
-  return (
-    <View pointerEvents="none" style={styles.bgWrap}>
-      <Animated.View style={[styles.bubbleOne, bubble1Style]} />
-      <Animated.View style={[styles.bubbleTwo, bubble2Style]} />
-      <View style={styles.softShapeOne} />
-      <View style={styles.softShapeTwo} />
-      <View style={styles.softCircleBottom} />
+        <FlatList
+          data={filteredRequests}
+          key={isDesktop ? "desktop-feed" : "mobile-feed"}
+          numColumns={isDesktop ? 2 : 1}
+          keyExtractor={(item) => item.id}
+          scrollEnabled={false}
+          contentContainerStyle={styles.listContent}
+          columnWrapperStyle={isDesktop ? styles.columnWrap : undefined}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor="#7A5AF8"
+            />
+          }
+          ListEmptyComponent={
+            <View style={styles.filteredEmptyCard}>
+              <Text style={styles.filteredEmptyTitle}>No items in this filter</Text>
+              <Text style={styles.filteredEmptyText}>
+                Try another filter or pull to refresh.
+              </Text>
+            </View>
+          }
+          renderItem={({ item, index }) => (
+            <FeedCard
+              item={item}
+              index={index}
+              cardWidth={cardWidth}
+              compactActions={isPhone}
+            />
+          )}
+        />
+      </ResponsiveContainer>
     </View>
   );
 }
@@ -676,6 +958,11 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#EEF0F7",
+  },
+
+  pageContent: {
+    paddingTop: 0,
+    paddingBottom: 34,
   },
 
   center: {
@@ -741,10 +1028,7 @@ const styles = StyleSheet.create({
   },
 
   hero: {
-    marginHorizontal: 10,
-    marginTop: 12,
     marginBottom: 12,
-    paddingHorizontal: 18,
     paddingTop: 18,
     paddingBottom: 18,
     borderRadius: 34,
@@ -769,7 +1053,6 @@ const styles = StyleSheet.create({
   },
 
   title: {
-    fontSize: 30,
     fontWeight: "900",
     color: "#FFFFFF",
     letterSpacing: -0.5,
@@ -780,12 +1063,11 @@ const styles = StyleSheet.create({
     color: "rgba(255,255,255,0.92)",
     marginTop: 8,
     lineHeight: 22,
-    maxWidth: "92%",
+    maxWidth: 680,
     fontWeight: "500",
   },
 
   statsRow: {
-    flexDirection: "row",
     marginTop: 18,
     gap: 12,
   },
@@ -808,6 +1090,11 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.20)",
   },
 
+  statBoxWarm: {
+    backgroundColor: "rgba(255, 232, 214, 0.86)",
+    borderColor: "rgba(255,255,255,0.20)",
+  },
+
   statValueDark: {
     color: "#1D2340",
     fontSize: 20,
@@ -821,9 +1108,84 @@ const styles = StyleSheet.create({
     marginTop: 5,
   },
 
+  heroSupportText: {
+    color: "rgba(255,255,255,0.94)",
+    fontSize: 13,
+    lineHeight: 20,
+    marginTop: 14,
+    maxWidth: 760,
+    fontWeight: "600",
+  },
+
+  filterRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginBottom: 14,
+  },
+
+  filterChip: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#D7DCEC",
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+
+  filterChipActive: {
+    backgroundColor: "#6C63FF",
+    borderColor: "#6C63FF",
+  },
+
+  filterChipText: {
+    color: "#5C6481",
+    fontSize: 13,
+    fontWeight: "800",
+  },
+
+  filterChipTextActive: {
+    color: "#FFFFFF",
+  },
+
+  insightRow: {
+    gap: 12,
+    marginBottom: 14,
+  },
+
+  insightCard: {
+    backgroundColor: "rgba(255,255,255,0.84)",
+    borderWidth: 1,
+    borderColor: "#E2E7F2",
+    borderRadius: 20,
+    padding: 16,
+  },
+
+  insightCardDesktop: {
+    flex: 1,
+  },
+
+  insightTitle: {
+    color: "#1F2440",
+    fontSize: 15,
+    fontWeight: "900",
+    marginBottom: 6,
+  },
+
+  insightText: {
+    color: "#5E6780",
+    fontSize: 13,
+    lineHeight: 20,
+    fontWeight: "500",
+  },
+
   listContent: {
-    paddingHorizontal: 10,
-    paddingBottom: 34,
+    paddingBottom: 8,
+  },
+
+  columnWrap: {
+    justifyContent: "space-between",
+    gap: 12,
   },
 
   cardWrap: {
@@ -887,6 +1249,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 7,
+    maxWidth: 90,
   },
 
   statusDot: {
@@ -901,9 +1264,31 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
 
+  badgeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 10,
+  },
+
+  urgentBadge: {
+    alignSelf: "flex-start",
+    backgroundColor: "#FFF0E8",
+    borderWidth: 1,
+    borderColor: "#FDBA74",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+
+  urgentBadgeText: {
+    color: "#C2410C",
+    fontSize: 11,
+    fontWeight: "900",
+  },
+
   boostBadge: {
     alignSelf: "flex-start",
-    marginBottom: 10,
     backgroundColor: "#EFE7FF",
     borderWidth: 1,
     borderColor: "#D7C7FF",
@@ -960,22 +1345,72 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
 
-  helpBtnOuter: {
+  actionRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    alignItems: "stretch",
+  },
+
+  actionRowCompact: {
+    gap: 10,
+  },
+
+  actionBtnOuter: {
+    flex: 1,
+    minWidth: 150,
     borderRadius: 18,
     overflow: "hidden",
   },
 
-  helpBtn: {
+  actionBtnCompactFull: {
+    width: "100%",
+    flexBasis: "100%",
+    minWidth: "100%",
+  },
+
+  actionBtn: {
     borderRadius: 18,
     paddingVertical: 14,
     alignItems: "center",
     justifyContent: "center",
   },
 
-  helpBtnText: {
+  actionBtnText: {
     color: "#FFFFFF",
     fontSize: 15,
     fontWeight: "900",
+  },
+
+  secondaryBtn: {
+    flex: 1,
+    minWidth: 120,
+    borderRadius: 18,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#D7DCEC",
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  secondaryBtnCompactHalf: {
+    flexBasis: "48%",
+    minWidth: "48%",
+    flexGrow: 0,
+  },
+
+  secondaryBtnUrgent: {
+    borderColor: "#FDBA74",
+    backgroundColor: "#FFF7ED",
+  },
+
+  secondaryBtnText: {
+    color: "#3E4766",
+    fontSize: 14,
+    fontWeight: "800",
+    textAlign: "center",
   },
 
   loadingShell: {
@@ -1035,6 +1470,31 @@ const styles = StyleSheet.create({
   },
 
   emptyText: {
+    color: "#5D6780",
+    fontSize: 14,
+    textAlign: "center",
+    lineHeight: 21,
+    fontWeight: "500",
+  },
+
+  filteredEmptyCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "#E2E7F2",
+    padding: 22,
+    alignItems: "center",
+  },
+
+  filteredEmptyTitle: {
+    color: "#1D2340",
+    fontSize: 18,
+    fontWeight: "900",
+    marginBottom: 8,
+    textAlign: "center",
+  },
+
+  filteredEmptyText: {
     color: "#5D6780",
     fontSize: 14,
     textAlign: "center",

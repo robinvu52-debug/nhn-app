@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
 import {
   View,
   Text,
@@ -9,8 +11,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  useWindowDimensions,
 } from "react-native";
-import { useLocalSearchParams } from "expo-router";
 import { supabase } from "../../lib/supabase";
 import { Colors } from "../../constants/colors";
 import {
@@ -26,9 +28,57 @@ function getDisplayName(user: ProfileLite | null) {
   return user.full_name || user.username || user.email || "Chat";
 }
 
+function formatRequestStatus(status?: string | string[]) {
+  const raw = Array.isArray(status) ? status[0] : status;
+  if (!raw) return "Open";
+  const value = raw.toLowerCase();
+
+  if (value.includes("completed")) return "Completed";
+  if (value.includes("progress")) return "In Progress";
+  if (value.includes("pending")) return "Pending";
+  return raw;
+}
+
+function getRequestStatusColor(status?: string | string[]) {
+  const raw = Array.isArray(status) ? status[0] : status;
+  const value = (raw || "").toLowerCase();
+
+  if (value.includes("completed")) return "#3BB273";
+  if (value.includes("progress")) return "#4F8EF7";
+  if (value.includes("pending")) return "#F4B740";
+  return "#7C5CFF";
+}
+
+function firstParam(value?: string | string[]) {
+  if (Array.isArray(value)) return value[0] || "";
+  return value || "";
+}
+
 export default function ChatScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const conversationId = id as string;
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 980;
+
+  const params = useLocalSearchParams<{
+    id: string;
+    requestId?: string | string[];
+    requestTitle?: string | string[];
+    requestDescription?: string | string[];
+    requestAddress?: string | string[];
+    requestSuburb?: string | string[];
+    requestStatus?: string | string[];
+    requestOwnerId?: string | string[];
+  }>();
+
+  const conversationId = firstParam(params.id);
+
+  const requestId = firstParam(params.requestId);
+  const requestTitle = firstParam(params.requestTitle);
+  const requestDescription = firstParam(params.requestDescription);
+  const requestAddress = firstParam(params.requestAddress);
+  const requestSuburb = firstParam(params.requestSuburb);
+  const requestStatus = firstParam(params.requestStatus);
+
+  const hasRequestContext = !!requestId;
 
   const flatListRef = useRef<FlatList<MessageRow>>(null);
 
@@ -165,7 +215,9 @@ export default function ChatScreen() {
       await refreshMessages(true);
     } catch (error) {
       console.log("Send message error", error);
-      setMessages((prev) => prev.filter((msg) => msg.id !== optimisticMessage.id));
+      setMessages((prev) =>
+        prev.filter((msg) => msg.id !== optimisticMessage.id)
+      );
       setText(trimmed);
     } finally {
       setSending(false);
@@ -224,12 +276,67 @@ export default function ChatScreen() {
         </Text>
       </View>
 
+      {hasRequestContext && (
+        <View style={styles.requestContextWrap}>
+          <LinearGradient
+            colors={["#FFF4EC", "#FDEBFF", "#EAF3FF"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.requestContextCard}
+          >
+            <View style={styles.requestContextTop}>
+              <Text style={styles.requestContextBadge}>Help Request</Text>
+              <Text
+                style={[
+                  styles.requestContextStatus,
+                  { color: getRequestStatusColor(requestStatus) },
+                ]}
+              >
+                {formatRequestStatus(requestStatus)}
+              </Text>
+            </View>
+
+            <Text style={styles.requestContextTitle}>
+              {requestTitle || "Request"}
+            </Text>
+
+            {!!requestDescription && (
+              <Text style={styles.requestContextDescription}>
+                {requestDescription}
+              </Text>
+            )}
+
+            <View style={styles.requestContextMetaRow}>
+              <View style={styles.requestContextChip}>
+                <Text style={styles.requestContextChipLabel}>Suburb</Text>
+                <Text style={styles.requestContextChipValue}>
+                  {requestSuburb || "Unknown"}
+                </Text>
+              </View>
+
+              <View style={styles.requestContextChip}>
+                <Text style={styles.requestContextChipLabel}>Address</Text>
+                <Text
+                  style={styles.requestContextChipValue}
+                  numberOfLines={1}
+                >
+                  {requestAddress || "Not provided"}
+                </Text>
+              </View>
+            </View>
+          </LinearGradient>
+        </View>
+      )}
+
       <FlatList
         ref={flatListRef}
         data={messages}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        contentContainerStyle={styles.messagesList}
+        contentContainerStyle={[
+          styles.messagesList,
+          isDesktop && styles.messagesListDesktop,
+        ]}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
@@ -254,9 +361,7 @@ export default function ChatScreen() {
           onPress={handleSend}
           disabled={sending}
         >
-          <Text style={styles.sendBtnText}>
-            {sending ? "..." : "Send"}
-          </Text>
+          <Text style={styles.sendBtnText}>{sending ? "..." : "Send"}</Text>
         </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
@@ -292,10 +397,83 @@ const styles = StyleSheet.create({
     color: Colors.subtext,
     fontSize: 13,
   },
+  requestContextWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+    backgroundColor: Colors.background,
+  },
+  requestContextCard: {
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "rgba(110, 120, 160, 0.10)",
+  },
+  requestContextTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+    gap: 10,
+  },
+  requestContextBadge: {
+    backgroundColor: "rgba(255,255,255,0.75)",
+    color: "#5E6288",
+    fontSize: 12,
+    fontWeight: "800",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  requestContextStatus: {
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  requestContextTitle: {
+    color: "#252847",
+    fontSize: 18,
+    fontWeight: "900",
+    marginBottom: 8,
+  },
+  requestContextDescription: {
+    color: "#66708C",
+    fontSize: 14,
+    lineHeight: 21,
+    marginBottom: 12,
+  },
+  requestContextMetaRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  requestContextChip: {
+    flex: 1,
+    backgroundColor: "rgba(255,255,255,0.72)",
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  requestContextChipLabel: {
+    color: "#8D92B3",
+    fontSize: 11,
+    fontWeight: "700",
+    marginBottom: 4,
+    textTransform: "uppercase",
+  },
+  requestContextChipValue: {
+    color: "#252847",
+    fontSize: 13,
+    fontWeight: "800",
+  },
   messagesList: {
     padding: 16,
     paddingBottom: 20,
     flexGrow: 1,
+  },
+  messagesListDesktop: {
+    maxWidth: 1100,
+    alignSelf: "center",
+    width: "100%",
   },
   messageRow: {
     marginBottom: 10,

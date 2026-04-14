@@ -4,16 +4,18 @@ import {
   Text,
   StyleSheet,
   ActivityIndicator,
-  ScrollView,
   TouchableOpacity,
   TextInput,
   Alert,
   Animated,
+  useWindowDimensions,
 } from "react-native";
 import { useFocusEffect, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { supabase } from "../../lib/supabase";
 import { isBoostActive } from "../../lib/boost";
+import ResponsiveContainer from "../../components/ui/ResponsiveContainer";
+import ResponsiveCard from "../../components/ui/ResponsiveCard";
 
 type ProfileType = {
   id: string;
@@ -63,6 +65,10 @@ function getStatusColor(status?: string | null) {
 }
 
 export default function ProfileScreen() {
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 980;
+  const isTablet = width >= 680 && width < 980;
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -79,27 +85,32 @@ export default function ProfileScreen() {
   const floatAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 500,
-        useNativeDriver: true,
-      }),
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(floatAnim, {
-            toValue: 1,
-            duration: 2600,
-            useNativeDriver: true,
-          }),
-          Animated.timing(floatAnim, {
-            toValue: 0,
-            duration: 2600,
-            useNativeDriver: true,
-          }),
-        ])
-      ),
-    ]).start();
+    const floatingLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnim, {
+          toValue: 1,
+          duration: 2600,
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnim, {
+          toValue: 0,
+          duration: 2600,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 500,
+      useNativeDriver: true,
+    }).start();
+
+    floatingLoop.start();
+
+    return () => {
+      floatingLoop.stop();
+    };
   }, [fadeAnim, floatAnim]);
 
   const load = async () => {
@@ -165,9 +176,20 @@ export default function ProfileScreen() {
     const pending = myRequests.filter(
       (r) => !r.status || (r.status || "").toLowerCase().includes("pending")
     ).length;
+    const boosted = myRequests.filter(
+      (r) => !!r.is_boosted && isBoostActive(r.boost_expires_at)
+    ).length;
 
-    return { total, completed, inProgress, pending };
+    return { total, completed, inProgress, pending, boosted };
   }, [myRequests]);
+
+  const trustScore = useMemo(() => {
+    const base = 60;
+    const completedBoost = stats.completed * 8;
+    const activeBoost = stats.inProgress * 4;
+    const profileBoost = me?.full_name && me?.suburb ? 8 : 0;
+    return Math.min(98, base + completedBoost + activeBoost + profileBoost);
+  }, [stats.completed, stats.inProgress, me?.full_name, me?.suburb]);
 
   const displayName = me?.full_name || me?.username || "Your Profile";
   const glowTranslateY = floatAnim.interpolate({
@@ -243,6 +265,10 @@ export default function ProfileScreen() {
     router.push(`/request/boost/${requestId}`);
   };
 
+  const handleContactUs = () => {
+    router.push("/contact");
+  };
+
   if (loading) {
     return (
       <View style={styles.loadingWrap}>
@@ -274,9 +300,9 @@ export default function ProfileScreen() {
         ]}
       />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.container}
+      <ResponsiveContainer
+        maxWidth={1180}
+        contentStyle={styles.container}
       >
         <Animated.View style={{ opacity: fadeAnim }}>
           <LinearGradient
@@ -304,12 +330,19 @@ export default function ProfileScreen() {
               </View>
             </View>
 
-            <Text style={styles.heroTitle}>{displayName}</Text>
+            <Text style={[styles.heroTitle, { fontSize: isDesktop ? 32 : 28 }]}>
+              {displayName}
+            </Text>
             <Text style={styles.heroSub}>
               {me?.suburb || "Unknown suburb"} • helping your local community
             </Text>
 
-            <View style={styles.heroPills}>
+            <View
+              style={[
+                styles.heroPills,
+                { flexDirection: isTablet || isDesktop ? "row" : "column" },
+              ]}
+            >
               <View style={styles.heroPill}>
                 <Text style={styles.heroPillNumber}>{stats.total}</Text>
                 <Text style={styles.heroPillLabel}>Posts</Text>
@@ -319,35 +352,73 @@ export default function ProfileScreen() {
                 <Text style={styles.heroPillLabel}>Completed</Text>
               </View>
               <View style={styles.heroPill}>
-                <Text style={styles.heroPillNumber}>{stats.pending}</Text>
-                <Text style={styles.heroPillLabel}>Pending</Text>
+                <Text style={styles.heroPillNumber}>{trustScore}</Text>
+                <Text style={styles.heroPillLabel}>Trust Score</Text>
               </View>
             </View>
           </LinearGradient>
 
-          <View style={styles.accountPanel}>
-            <View style={styles.panelHeaderRow}>
-              <Text style={styles.panelTitle}>Account</Text>
-              <Text style={styles.panelMini}>info</Text>
-            </View>
+          <View
+            style={[
+              styles.topGrid,
+              { flexDirection: isDesktop ? "row" : "column" },
+            ]}
+          >
+            <ResponsiveCard style={[styles.accountPanel, isDesktop && styles.topGridWide]}>
+              <View style={styles.panelHeaderRow}>
+                <Text style={styles.panelTitle}>Account</Text>
+                <Text style={styles.panelMini}>info</Text>
+              </View>
 
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Email</Text>
-              <Text style={styles.infoValue}>{me?.email || "No email found"}</Text>
-            </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Email</Text>
+                <Text style={styles.infoValue}>{me?.email || "No email found"}</Text>
+              </View>
 
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Username</Text>
-              <Text style={styles.infoValue}>{me?.username || "Not set"}</Text>
-            </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Username</Text>
+                <Text style={styles.infoValue}>{me?.username || "Not set"}</Text>
+              </View>
 
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Suburb</Text>
-              <Text style={styles.infoValue}>{me?.suburb || "Not set"}</Text>
-            </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Suburb</Text>
+                <Text style={styles.infoValue}>{me?.suburb || "Not set"}</Text>
+              </View>
+
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>A.B.N.</Text>
+                <Text style={styles.infoValue}>12 345 678 901</Text>
+              </View>
+            </ResponsiveCard>
+
+            <ResponsiveCard style={[styles.businessPanel, isDesktop && styles.topGridNarrow]}>
+              <View style={styles.panelHeaderRow}>
+                <Text style={styles.panelTitle}>Business Identity</Text>
+                <Text style={styles.panelMini}>service</Text>
+              </View>
+
+              <Text style={styles.businessTitle}>Neighbourhood Help Network</Text>
+              <Text style={styles.businessText}>
+                Local request sharing, direct communication, boosted visibility,
+                and faster nearby support in one app.
+              </Text>
+
+              <TouchableOpacity
+                style={styles.contactButton}
+                onPress={handleContactUs}
+                activeOpacity={0.88}
+              >
+                <Text style={styles.contactButtonText}>Contact Us</Text>
+              </TouchableOpacity>
+            </ResponsiveCard>
           </View>
 
-          <View style={styles.actionRow}>
+          <View
+            style={[
+              styles.actionRow,
+              { flexDirection: isTablet || isDesktop ? "row" : "column" },
+            ]}
+          >
             <TouchableOpacity
               style={styles.actionButton}
               onPress={() => setEditingProfile((v) => !v)}
@@ -378,7 +449,7 @@ export default function ProfileScreen() {
           </View>
 
           {editingProfile && (
-            <View style={styles.panel}>
+            <ResponsiveCard style={styles.panel}>
               <View style={styles.panelHeaderRow}>
                 <Text style={styles.panelTitle}>Edit your details</Text>
                 <Text style={styles.panelMini}>profile</Text>
@@ -421,46 +492,56 @@ export default function ProfileScreen() {
                   </Text>
                 </LinearGradient>
               </TouchableOpacity>
-            </View>
+            </ResponsiveCard>
           )}
 
-          <View style={styles.grid}>
+          <View
+            style={[
+              styles.grid,
+              isDesktop ? styles.gridDesktop : styles.gridMobile,
+            ]}
+          >
             <MetricCard
               title="Total Requests"
               value={stats.total}
               accent="#B4A7FF"
               subtitle="Everything you posted"
+              width={isDesktop ? "24%" : "48%"}
             />
             <MetricCard
               title="Pending"
               value={stats.pending}
               accent="#FFD37A"
               subtitle="Waiting for response"
+              width={isDesktop ? "24%" : "48%"}
             />
             <MetricCard
               title="In Progress"
               value={stats.inProgress}
               accent="#88B8FF"
               subtitle="Currently active"
+              width={isDesktop ? "24%" : "48%"}
             />
             <MetricCard
-              title="Completed"
-              value={stats.completed}
+              title="Boosted"
+              value={stats.boosted}
               accent="#7ED6C3"
-              subtitle="Finished posts"
+              subtitle="Priority visibility"
+              width={isDesktop ? "24%" : "48%"}
             />
           </View>
 
-          <View style={styles.summaryPanel}>
+          <ResponsiveCard style={styles.summaryPanel}>
             <Text style={styles.summaryTitle}>Your activity</Text>
             <Text style={styles.summaryBig}>{stats.total}</Text>
             <Text style={styles.summarySub}>
               You’ve created {stats.total} request{stats.total === 1 ? "" : "s"} in
-              your local network.
+              your local network. Strong profile activity helps build trust and
+              improves platform reliability.
             </Text>
-          </View>
+          </ResponsiveCard>
 
-          <View style={styles.panel}>
+          <ResponsiveCard style={styles.panel}>
             <View style={styles.panelHeaderRow}>
               <Text style={styles.panelTitle}>Recent activity</Text>
               <Text style={styles.panelMini}>{recentRequests.length} shown</Text>
@@ -545,9 +626,9 @@ export default function ProfileScreen() {
                 );
               })
             )}
-          </View>
+          </ResponsiveCard>
 
-          <View style={styles.logoutPanel}>
+          <ResponsiveCard style={styles.logoutPanel}>
             <View style={styles.panelHeaderRow}>
               <Text style={styles.panelTitle}>Session</Text>
               <Text style={styles.panelMini}>secure</Text>
@@ -567,9 +648,9 @@ export default function ProfileScreen() {
                 </Text>
               </LinearGradient>
             </TouchableOpacity>
-          </View>
+          </ResponsiveCard>
         </Animated.View>
-      </ScrollView>
+      </ResponsiveContainer>
     </View>
   );
 }
@@ -579,14 +660,16 @@ function MetricCard({
   value,
   subtitle,
   accent,
+  width,
 }: {
   title: string;
   value: number;
   subtitle: string;
   accent: string;
+  width: number | `${number}%`;
 }) {
   return (
-    <View style={styles.metricCard}>
+    <View style={[styles.metricCard, { width }]}>
       <View style={[styles.metricAccent, { backgroundColor: accent }]} />
       <Text style={styles.metricTitle}>{title}</Text>
       <Text style={styles.metricValue}>{value}</Text>
@@ -601,7 +684,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#F7F8FC",
   },
   container: {
-    padding: 16,
     paddingBottom: 40,
   },
   loadingWrap: {
@@ -683,7 +765,6 @@ const styles = StyleSheet.create({
   heroTitle: {
     marginTop: 16,
     color: "#252847",
-    fontSize: 28,
     fontWeight: "900",
   },
   heroSub: {
@@ -692,7 +773,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   heroPills: {
-    flexDirection: "row",
     gap: 10,
     marginTop: 18,
   },
@@ -713,13 +793,44 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 3,
   },
+  topGrid: {
+    gap: 14,
+    marginBottom: 16,
+  },
+  topGridWide: {
+    flex: 1.15,
+  },
+  topGridNarrow: {
+    flex: 0.85,
+  },
   accountPanel: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 24,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: "rgba(110, 120, 160, 0.10)",
+  },
+  businessPanel: {
+    backgroundColor: "#F8F5FF",
+  },
+  businessTitle: {
+    color: "#252847",
+    fontSize: 16,
+    fontWeight: "800",
+    marginBottom: 8,
+  },
+  businessText: {
+    color: "#6D7290",
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  contactButton: {
+    marginTop: 16,
+    backgroundColor: "#6C63FF",
+    paddingVertical: 12,
+    borderRadius: 14,
+    alignItems: "center",
+  },
+  contactButtonText: {
+    color: "#FFFFFF",
+    fontWeight: "800",
+    fontSize: 14,
   },
   infoRow: {
     marginBottom: 12,
@@ -737,7 +848,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   actionRow: {
-    flexDirection: "row",
     gap: 12,
     marginBottom: 16,
   },
@@ -756,16 +866,10 @@ const styles = StyleSheet.create({
   },
   panel: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 24,
-    padding: 16,
     marginBottom: 16,
-    borderWidth: 1,
-    borderColor: "rgba(110, 120, 160, 0.10)",
   },
   logoutPanel: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 24,
-    padding: 16,
     marginBottom: 16,
     borderWidth: 1,
     borderColor: "rgba(255, 95, 162, 0.18)",
@@ -821,13 +925,19 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   grid: {
+    marginBottom: 16,
+  },
+  gridDesktop: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
-    marginBottom: 16,
+  },
+  gridMobile: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
   },
   metricCard: {
-    width: "48%",
     backgroundColor: "#FFFFFF",
     borderRadius: 22,
     padding: 16,
@@ -859,11 +969,7 @@ const styles = StyleSheet.create({
   },
   summaryPanel: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 24,
-    padding: 18,
     marginBottom: 16,
-    borderWidth: 1,
-    borderColor: "rgba(110, 120, 160, 0.10)",
   },
   summaryTitle: {
     color: "#252847",

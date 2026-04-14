@@ -10,11 +10,17 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { BOOST_PLANS, BoostLevel, fakeBoostRequest } from "../../../lib/boost";
 
 export default function BoostRequestScreen() {
+  const { width } = useWindowDimensions();
+  const styles = createStyles(width);
+
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [selectedPlan, setSelectedPlan] = useState<BoostLevel>("standard");
@@ -27,47 +33,27 @@ export default function BoostRequestScreen() {
   const plan = useMemo(() => BOOST_PLANS[selectedPlan], [selectedPlan]);
 
   const handleFakePayment = async () => {
-    if (!id) {
-      Alert.alert("Error", "Missing request ID");
-      return;
-    }
+    if (!id) return Alert.alert("Error", "Missing request ID");
 
-    if (!cardName.trim() || !cardNumber.trim() || !expiry.trim() || !cvv.trim()) {
-      Alert.alert("Missing Fields", "Please complete all payment fields");
-      return;
-    }
-
-    if (cardNumber.replace(/\s/g, "").length < 12) {
-      Alert.alert("Invalid Card", "Enter a valid card number");
-      return;
-    }
-
-    if (cvv.length < 3) {
-      Alert.alert("Invalid CVV", "Enter a valid CVV");
-      return;
+    if (!cardName || !cardNumber || !expiry || !cvv) {
+      return Alert.alert("Missing Fields", "Complete all fields");
     }
 
     try {
       setLoading(true);
-
-      await new Promise((resolve) => setTimeout(resolve, 1800));
+      await new Promise((r) => setTimeout(r, 1500));
 
       const result = await fakeBoostRequest(String(id), selectedPlan);
 
       Alert.alert(
-        "Payment Successful",
-        `${plan.label} activated.\nBoost expires: ${new Date(
+        "Success",
+        `${plan.label} active\nExpires: ${new Date(
           result.expiry
         ).toLocaleString()}`,
-        [
-          {
-            text: "OK",
-            onPress: () => router.replace("/(tabs)/profile"),
-          },
-        ]
+        [{ text: "OK", onPress: () => router.replace("/(tabs)/profile") }]
       );
-    } catch (error: any) {
-      Alert.alert("Payment Failed", error.message || "Something went wrong");
+    } catch (e: any) {
+      Alert.alert("Error", e.message || "Failed");
     } finally {
       setLoading(false);
     }
@@ -79,220 +65,212 @@ export default function BoostRequestScreen() {
       style={styles.container}
     >
       <SafeAreaView style={styles.safe}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <Text style={styles.title}>Boost Request</Text>
-          <Text style={styles.subtitle}>
-            Promote this request with a fake checkout flow for your project demo.
-          </Text>
-
-          <Text style={styles.sectionTitle}>Choose a boost plan</Text>
-
-          <View style={styles.planWrap}>
-            {(Object.keys(BOOST_PLANS) as BoostLevel[]).map((key) => {
-              const item = BOOST_PLANS[key];
-              const selected = selectedPlan === key;
-
-              return (
-                <TouchableOpacity
-                  key={key}
-                  style={[styles.planCard, selected && styles.planCardSelected]}
-                  onPress={() => setSelectedPlan(key)}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.planTitle}>{item.label}</Text>
-                  <Text style={styles.planPrice}>${item.price.toFixed(2)}</Text>
-                  <Text style={styles.planMeta}>{item.days} day boost</Text>
-                  <Text style={styles.planMeta}>Priority score: {item.score}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          <Text style={styles.sectionTitle}>Payment details</Text>
-
-          <View style={styles.formCard}>
-            <TextInput
-              style={styles.input}
-              placeholder="Cardholder Name"
-              placeholderTextColor="#8A93B2"
-              value={cardName}
-              onChangeText={setCardName}
-            />
-
-            <TextInput
-              style={styles.input}
-              placeholder="Card Number"
-              placeholderTextColor="#8A93B2"
-              value={cardNumber}
-              onChangeText={setCardNumber}
-              keyboardType="number-pad"
-              maxLength={19}
-            />
-
-            <View style={styles.row}>
-              <TextInput
-                style={[styles.input, styles.halfInput]}
-                placeholder="MM/YY"
-                placeholderTextColor="#8A93B2"
-                value={expiry}
-                onChangeText={setExpiry}
-                maxLength={5}
-              />
-              <TextInput
-                style={[styles.input, styles.halfInput]}
-                placeholder="CVV"
-                placeholderTextColor="#8A93B2"
-                value={cvv}
-                onChangeText={setCvv}
-                keyboardType="number-pad"
-                maxLength={4}
-                secureTextEntry
-              />
-            </View>
-
-            <View style={styles.summaryBox}>
-              <Text style={styles.summaryText}>Selected: {plan.label}</Text>
-              <Text style={styles.summaryText}>
-                Amount: ${plan.price.toFixed(2)} AUD
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <ScrollView contentContainerStyle={styles.content}>
+            <View style={styles.inner}>
+              <Text style={styles.title}>Boost Request</Text>
+              <Text style={styles.subtitle}>
+                Promote your request
               </Text>
-              <Text style={styles.summaryText}>Duration: {plan.days} day(s)</Text>
+
+              {/* plans */}
+              <View style={styles.planWrap}>
+                {(Object.keys(BOOST_PLANS) as BoostLevel[]).map((key) => {
+                  const item = BOOST_PLANS[key];
+                  const selected = selectedPlan === key;
+
+                  return (
+                    <TouchableOpacity
+                      key={key}
+                      onPress={() => setSelectedPlan(key)}
+                      style={[
+                        styles.planCard,
+                        selected && styles.selected,
+                      ]}
+                    >
+                      <Text style={styles.planTitle}>{item.label}</Text>
+                      <Text style={styles.price}>
+                        ${item.price.toFixed(2)}
+                      </Text>
+                      <Text style={styles.meta}>
+                        {item.days} days
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* form */}
+              <View style={styles.card}>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Name"
+                  placeholderTextColor="#aaa"
+                  value={cardName}
+                  onChangeText={setCardName}
+                />
+
+                <TextInput
+                  style={styles.input}
+                  placeholder="Card Number"
+                  placeholderTextColor="#aaa"
+                  value={cardNumber}
+                  onChangeText={setCardNumber}
+                  keyboardType="number-pad"
+                />
+
+                <View style={styles.row}>
+                  <TextInput
+                    style={[styles.input, styles.half]}
+                    placeholder="MM/YY"
+                    placeholderTextColor="#aaa"
+                    value={expiry}
+                    onChangeText={setExpiry}
+                  />
+                  <TextInput
+                    style={[styles.input, styles.half]}
+                    placeholder="CVV"
+                    placeholderTextColor="#aaa"
+                    value={cvv}
+                    onChangeText={setCvv}
+                    keyboardType="number-pad"
+                  />
+                </View>
+
+                <View style={styles.summary}>
+                  <Text style={styles.summaryText}>
+                    {plan.label} - ${plan.price}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.button}
+                  onPress={handleFakePayment}
+                  disabled={loading}
+                >
+                  {loading ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={styles.buttonText}>Pay</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
             </View>
-
-            <TouchableOpacity
-              style={styles.payButton}
-              onPress={handleFakePayment}
-              activeOpacity={0.85}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.payButtonText}>Pay Now</Text>
-              )}
-            </TouchableOpacity>
-
-            <Text style={styles.fakeNote}>
-              Demo payment portal only. No real charge is made.
-            </Text>
-          </View>
-        </ScrollView>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </LinearGradient>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safe: {
-    flex: 1,
-  },
-  content: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: "800",
-    color: "#FFFFFF",
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 14,
-    color: "#AAB3D1",
-    marginBottom: 24,
-    lineHeight: 20,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#F4F7FF",
-    marginBottom: 12,
-    marginTop: 8,
-  },
-  planWrap: {
-    gap: 12,
-    marginBottom: 24,
-  },
-  planCard: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    padding: 16,
-    borderRadius: 18,
-  },
-  planCardSelected: {
-    borderColor: "#7C5CFF",
-    backgroundColor: "rgba(124,92,255,0.16)",
-  },
-  planTitle: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
-  planPrice: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: "#B9A7FF",
-    marginTop: 6,
-  },
-  planMeta: {
-    fontSize: 13,
-    color: "#B8C0DD",
-    marginTop: 4,
-  },
-  formCard: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderRadius: 22,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-  },
-  input: {
-    backgroundColor: "rgba(255,255,255,0.08)",
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    color: "#FFFFFF",
-    fontSize: 15,
-    marginBottom: 12,
-  },
-  row: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  halfInput: {
-    flex: 1,
-  },
-  summaryBox: {
-    marginTop: 8,
-    marginBottom: 18,
-    padding: 14,
-    borderRadius: 14,
-    backgroundColor: "rgba(124,92,255,0.12)",
-  },
-  summaryText: {
-    color: "#E7DEFF",
-    fontSize: 14,
-    marginBottom: 4,
-  },
-  payButton: {
-    backgroundColor: "#7C5CFF",
-    borderRadius: 16,
-    paddingVertical: 15,
-    alignItems: "center",
-  },
-  payButtonText: {
-    color: "#FFFFFF",
-    fontWeight: "800",
-    fontSize: 16,
-  },
-  fakeNote: {
-    marginTop: 12,
-    fontSize: 12,
-    color: "#97A0BE",
-    textAlign: "center",
-    lineHeight: 18,
-  },
-});
+function createStyles(width: number) {
+  const small = width < 380;
+
+  return StyleSheet.create({
+    container: { flex: 1 },
+    safe: { flex: 1 },
+
+    content: {
+      flexGrow: 1,
+      alignItems: "center",
+      padding: small ? 14 : 20,
+    },
+
+    inner: {
+      width: "100%",
+      maxWidth: 600,
+    },
+
+    title: {
+      fontSize: small ? 22 : 28,
+      color: "#fff",
+      fontWeight: "800",
+    },
+
+    subtitle: {
+      color: "#aaa",
+      marginBottom: 20,
+    },
+
+    planWrap: {
+      gap: 10,
+      marginBottom: 20,
+    },
+
+    planCard: {
+      padding: 14,
+      borderRadius: 16,
+      backgroundColor: "rgba(255,255,255,0.05)",
+    },
+
+    selected: {
+      borderColor: "#7C5CFF",
+      borderWidth: 1,
+    },
+
+    planTitle: {
+      color: "#fff",
+      fontWeight: "700",
+    },
+
+    price: {
+      color: "#7C5CFF",
+      fontSize: 18,
+      fontWeight: "800",
+    },
+
+    meta: {
+      color: "#aaa",
+      fontSize: 12,
+    },
+
+    card: {
+      backgroundColor: "rgba(255,255,255,0.05)",
+      padding: 16,
+      borderRadius: 20,
+    },
+
+    input: {
+      backgroundColor: "rgba(255,255,255,0.08)",
+      padding: small ? 12 : 14,
+      borderRadius: 14,
+      color: "#fff",
+      marginBottom: 10,
+    },
+
+    row: {
+      flexDirection: "row",
+      gap: 10,
+    },
+
+    half: {
+      flex: 1,
+    },
+
+    summary: {
+      padding: 12,
+      backgroundColor: "rgba(124,92,255,0.2)",
+      borderRadius: 12,
+      marginBottom: 14,
+    },
+
+    summaryText: {
+      color: "#fff",
+    },
+
+    button: {
+      backgroundColor: "#7C5CFF",
+      padding: 14,
+      borderRadius: 14,
+      alignItems: "center",
+    },
+
+    buttonText: {
+      color: "#fff",
+      fontWeight: "800",
+    },
+  });
+}

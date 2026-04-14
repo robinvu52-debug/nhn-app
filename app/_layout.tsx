@@ -70,6 +70,7 @@ export default function RootLayout() {
   const isProfileRoute = firstSegment === "profile";
   const isRequestRoute = firstSegment === "request";
   const isMessagesRoute = firstSegment === "messages";
+  const isContactRoute = firstSegment === "contact";
 
   if (!isLoggedIn) {
     if (!isAuthRoute) {
@@ -84,7 +85,8 @@ export default function RootLayout() {
       isTabsRoute ||
       isProfileRoute ||
       isRequestRoute ||
-      isMessagesRoute;
+      isMessagesRoute ||
+      isContactRoute;
 
     if (!isAllowedRoute) {
       return <Redirect href="/(tabs)" />;

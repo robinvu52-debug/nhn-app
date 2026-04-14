@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -8,6 +8,9 @@ import {
   Alert,
   ScrollView,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  useWindowDimensions,
 } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -49,15 +52,14 @@ function buildBestAddress(place: ReverseGeocodeResult) {
 }
 
 function pickBestSuburb(place: ReverseGeocodeResult) {
-  return (
-    place.district ||
-    place.subregion ||
-    place.city ||
-    ""
-  );
+  return place.district || place.subregion || place.city || "";
 }
 
 export default function CreateRequestScreen() {
+  const { width } = useWindowDimensions();
+
+  const styles = useMemo(() => createStyles(width), [width]);
+
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
 
@@ -197,250 +199,286 @@ export default function CreateRequestScreen() {
   };
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.container}
-      showsVerticalScrollIndicator={false}
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <View style={styles.card}>
-        <Text style={styles.title}>Create Request</Text>
-        <Text style={styles.subtitle}>
-          Post a help request for your neighbourhood.
-        </Text>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.card}>
+          <Text style={styles.title}>Create Request</Text>
+          <Text style={styles.subtitle}>
+            Post a help request for your neighbourhood.
+          </Text>
 
-        <TextInput
-          style={styles.input}
-          placeholder="Title *"
-          placeholderTextColor="#8E90B8"
-          value={title}
-          onChangeText={setTitle}
-        />
+          <TextInput
+            style={styles.input}
+            placeholder="Title *"
+            placeholderTextColor="#8E90B8"
+            value={title}
+            onChangeText={setTitle}
+          />
 
-        <TextInput
-          style={[styles.input, styles.textArea]}
-          placeholder="Description"
-          placeholderTextColor="#8E90B8"
-          value={description}
-          onChangeText={setDescription}
-          multiline
-          textAlignVertical="top"
-        />
+          <TextInput
+            style={[styles.input, styles.textArea]}
+            placeholder="Description"
+            placeholderTextColor="#8E90B8"
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            textAlignVertical="top"
+          />
 
-        <TouchableOpacity
-          onPress={autofillLocation}
-          disabled={locationLoading}
-          activeOpacity={0.85}
-          style={styles.autoFillButton}
-        >
-          <LinearGradient
-            colors={["#4FACFE", "#00F2FE"]}
-            style={styles.autoFillInner}
+          <TouchableOpacity
+            onPress={autofillLocation}
+            disabled={locationLoading}
+            activeOpacity={0.85}
+            style={styles.autoFillButton}
           >
-            {locationLoading ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.autoFillText}>📍 Autofill Location</Text>
-            )}
-          </LinearGradient>
-        </TouchableOpacity>
+            <LinearGradient
+              colors={["#4FACFE", "#00F2FE"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.autoFillInner}
+            >
+              {locationLoading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.autoFillText}>📍 Autofill Location</Text>
+              )}
+            </LinearGradient>
+          </TouchableOpacity>
 
-        <Text style={styles.sectionTitle}>Location Details</Text>
+          <Text style={styles.sectionTitle}>Location Details</Text>
 
-        <TextInput
-          style={styles.input}
-          placeholder="Address"
-          placeholderTextColor="#8E90B8"
-          value={address}
-          onChangeText={setAddress}
-        />
+          <TextInput
+            style={styles.input}
+            placeholder="Address"
+            placeholderTextColor="#8E90B8"
+            value={address}
+            onChangeText={setAddress}
+          />
 
-        <TextInput
-          style={styles.input}
-          placeholder="Suburb"
-          placeholderTextColor="#8E90B8"
-          value={suburb}
-          onChangeText={setSuburb}
-        />
+          <TextInput
+            style={styles.input}
+            placeholder="Suburb"
+            placeholderTextColor="#8E90B8"
+            value={suburb}
+            onChangeText={setSuburb}
+          />
 
-        <TextInput
-          style={styles.input}
-          placeholder="City"
-          placeholderTextColor="#8E90B8"
-          value={city}
-          onChangeText={setCity}
-        />
+          <TextInput
+            style={styles.input}
+            placeholder="City"
+            placeholderTextColor="#8E90B8"
+            value={city}
+            onChangeText={setCity}
+          />
 
-        <TextInput
-          style={styles.input}
-          placeholder="State"
-          placeholderTextColor="#8E90B8"
-          value={stateValue}
-          onChangeText={setStateValue}
-        />
+          <TextInput
+            style={styles.input}
+            placeholder="State"
+            placeholderTextColor="#8E90B8"
+            value={stateValue}
+            onChangeText={setStateValue}
+          />
 
-        <TextInput
-          style={styles.input}
-          placeholder="Country"
-          placeholderTextColor="#8E90B8"
-          value={country}
-          onChangeText={setCountry}
-        />
+          <TextInput
+            style={styles.input}
+            placeholder="Country"
+            placeholderTextColor="#8E90B8"
+            value={country}
+            onChangeText={setCountry}
+          />
 
-        <TextInput
-          style={styles.input}
-          placeholder="Postcode"
-          placeholderTextColor="#8E90B8"
-          value={postcode}
-          onChangeText={setPostcode}
-          keyboardType="number-pad"
-        />
+          <TextInput
+            style={styles.input}
+            placeholder="Postcode"
+            placeholderTextColor="#8E90B8"
+            value={postcode}
+            onChangeText={setPostcode}
+            keyboardType="number-pad"
+          />
 
-        <TextInput
-          style={styles.input}
-          placeholder="Latitude"
-          placeholderTextColor="#8E90B8"
-          value={latitude}
-          onChangeText={setLatitude}
-          keyboardType="numeric"
-        />
+          <TextInput
+            style={styles.input}
+            placeholder="Latitude"
+            placeholderTextColor="#8E90B8"
+            value={latitude}
+            onChangeText={setLatitude}
+            keyboardType="numeric"
+          />
 
-        <TextInput
-          style={styles.input}
-          placeholder="Longitude"
-          placeholderTextColor="#8E90B8"
-          value={longitude}
-          onChangeText={setLongitude}
-          keyboardType="numeric"
-        />
+          <TextInput
+            style={styles.input}
+            placeholder="Longitude"
+            placeholderTextColor="#8E90B8"
+            value={longitude}
+            onChangeText={setLongitude}
+            keyboardType="numeric"
+          />
 
-        <TouchableOpacity
-          onPress={handleCreate}
-          disabled={loading}
-          activeOpacity={0.85}
-          style={styles.buttonWrap}
-        >
-          <LinearGradient
-            colors={["#8B8FF8", "#7ED6C3"]}
-            style={styles.button}
+          <TouchableOpacity
+            onPress={handleCreate}
+            disabled={loading}
+            activeOpacity={0.85}
+            style={styles.buttonWrap}
           >
-            {loading ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.buttonText}>Create Request</Text>
-            )}
-          </LinearGradient>
-        </TouchableOpacity>
+            <LinearGradient
+              colors={["#8B8FF8", "#7ED6C3"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.button}
+            >
+              {loading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.buttonText}>Create Request</Text>
+              )}
+            </LinearGradient>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          onPress={() => router.back()}
-          activeOpacity={0.8}
-          style={styles.secondaryButton}
-        >
-          <Text style={styles.secondaryButtonText}>Cancel</Text>
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+          <TouchableOpacity
+            onPress={() => router.back()}
+            activeOpacity={0.8}
+            style={styles.secondaryButton}
+          >
+            <Text style={styles.secondaryButtonText}>Cancel</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    backgroundColor: "#F7F8FC",
-    padding: 16,
-    justifyContent: "center",
-  },
+function createStyles(width: number) {
+  const isSmallPhone = width < 380;
+  const isTablet = width >= 768;
 
-  card: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 24,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: "rgba(110, 120, 160, 0.10)",
-  },
+  return StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: "#F7F8FC",
+    },
 
-  title: {
-    fontSize: 28,
-    fontWeight: "900",
-    color: "#252847",
-    marginBottom: 8,
-  },
+    container: {
+      flexGrow: 1,
+      backgroundColor: "#F7F8FC",
+      paddingHorizontal: isTablet ? 24 : 14,
+      paddingVertical: isSmallPhone ? 14 : 20,
+      justifyContent: "center",
+      alignItems: "center",
+    },
 
-  subtitle: {
-    fontSize: 14,
-    color: "#6D7290",
-    marginBottom: 20,
-    lineHeight: 20,
-  },
+    card: {
+      width: "100%",
+      maxWidth: 680,
+      backgroundColor: "#FFFFFF",
+      borderRadius: isSmallPhone ? 20 : 24,
+      paddingHorizontal: isSmallPhone ? 14 : isTablet ? 26 : 18,
+      paddingVertical: isSmallPhone ? 16 : 20,
+      borderWidth: 1,
+      borderColor: "rgba(110, 120, 160, 0.10)",
+      shadowColor: "#000",
+      shadowOpacity: 0.05,
+      shadowRadius: 14,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 3,
+    },
 
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: "#4D5578",
-    marginBottom: 10,
-    marginTop: 4,
-  },
+    title: {
+      fontSize: isSmallPhone ? 24 : isTablet ? 32 : 28,
+      fontWeight: "900",
+      color: "#252847",
+      marginBottom: 8,
+    },
 
-  input: {
-    backgroundColor: "#F5F7FC",
-    color: "#252847",
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    borderRadius: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "#E6EAF3",
-    fontSize: 14,
-  },
+    subtitle: {
+      fontSize: isSmallPhone ? 13 : 14,
+      color: "#6D7290",
+      marginBottom: 20,
+      lineHeight: isSmallPhone ? 18 : 20,
+    },
 
-  textArea: {
-    minHeight: 120,
-  },
+    sectionTitle: {
+      fontSize: 14,
+      fontWeight: "800",
+      color: "#4D5578",
+      marginBottom: 10,
+      marginTop: 4,
+    },
 
-  autoFillButton: {
-    marginBottom: 14,
-  },
+    input: {
+      width: "100%",
+      backgroundColor: "#F5F7FC",
+      color: "#252847",
+      paddingHorizontal: 14,
+      paddingVertical: isSmallPhone ? 12 : 14,
+      borderRadius: 16,
+      marginBottom: 12,
+      borderWidth: 1,
+      borderColor: "#E6EAF3",
+      fontSize: isSmallPhone ? 13 : 14,
+    },
 
-  autoFillInner: {
-    paddingVertical: 14,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+    textArea: {
+      minHeight: isSmallPhone ? 110 : 120,
+    },
 
-  autoFillText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "900",
-  },
+    autoFillButton: {
+      width: "100%",
+      marginBottom: 14,
+    },
 
-  buttonWrap: {
-    marginTop: 8,
-  },
+    autoFillInner: {
+      width: "100%",
+      paddingVertical: isSmallPhone ? 12 : 14,
+      borderRadius: 16,
+      alignItems: "center",
+      justifyContent: "center",
+    },
 
-  button: {
-    paddingVertical: 16,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+    autoFillText: {
+      color: "#FFFFFF",
+      fontSize: isSmallPhone ? 13 : 14,
+      fontWeight: "900",
+    },
 
-  buttonText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "900",
-  },
+    buttonWrap: {
+      width: "100%",
+      marginTop: 8,
+    },
 
-  secondaryButton: {
-    marginTop: 12,
-    paddingVertical: 14,
-    borderRadius: 16,
-    alignItems: "center",
-    backgroundColor: "#EEF1F8",
-  },
+    button: {
+      width: "100%",
+      paddingVertical: isSmallPhone ? 14 : 16,
+      borderRadius: 16,
+      alignItems: "center",
+      justifyContent: "center",
+    },
 
-  secondaryButtonText: {
-    color: "#4D5578",
-    fontSize: 14,
-    fontWeight: "800",
-  },
-});
+    buttonText: {
+      color: "#FFFFFF",
+      fontSize: isSmallPhone ? 14 : 15,
+      fontWeight: "900",
+    },
+
+    secondaryButton: {
+      width: "100%",
+      marginTop: 12,
+      paddingVertical: isSmallPhone ? 12 : 14,
+      borderRadius: 16,
+      alignItems: "center",
+      backgroundColor: "#EEF1F8",
+    },
+
+    secondaryButtonText: {
+      color: "#4D5578",
+      fontSize: isSmallPhone ? 13 : 14,
+      fontWeight: "800",
+    },
+  });
+}

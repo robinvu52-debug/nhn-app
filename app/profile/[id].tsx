@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -8,6 +8,8 @@ import {
   TouchableOpacity,
   Animated,
   Easing,
+  useWindowDimensions,
+  RefreshControl,
 } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -92,48 +94,57 @@ function getTimeAgo(date?: string | null) {
 
 export default function PublicProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { width } = useWindowDimensions();
+
+  const isDesktop = width >= 980;
+  const isTablet = width >= 680 && width < 980;
+  const statCardWidth = isDesktop ? "24%" : "48.5%";
+
   const [profile, setProfile] = useState<Profile | null>(null);
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [messageLoading, setMessageLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const float1 = useRef(new Animated.Value(0)).current;
   const float2 = useRef(new Animated.Value(0)).current;
 
-  useEffect(() => {
+  const loadProfile = async (showLoader = true) => {
     if (!id) return;
 
-    async function loadProfile() {
-      setLoading(true);
+    if (showLoader) setLoading(true);
 
-      const { data: profileData, error: profileError } = await supabase
-        .from("profiles")
-        .select("id, username, full_name, email, suburb")
-        .eq("id", id)
-        .single();
+    const { data: profileData, error: profileError } = await supabase
+      .from("profiles")
+      .select("id, username, full_name, email, suburb")
+      .eq("id", id)
+      .single();
 
-      if (!profileError && profileData) {
-        setProfile(profileData);
-      } else {
-        setProfile(null);
-      }
-
-      const { data: requestData, error: requestError } = await supabase
-        .from("requests")
-        .select("id, title, description, address, suburb, status, created_at")
-        .eq("user_id", id)
-        .order("created_at", { ascending: false });
-
-      if (!requestError && requestData) {
-        setRequests(requestData);
-      } else {
-        setRequests([]);
-      }
-
-      setLoading(false);
+    if (!profileError && profileData) {
+      setProfile(profileData);
+    } else {
+      setProfile(null);
     }
 
-    loadProfile();
+    const { data: requestData, error: requestError } = await supabase
+      .from("requests")
+      .select("id, title, description, address, suburb, status, created_at")
+      .eq("user_id", id)
+      .order("created_at", { ascending: false });
+
+    if (!requestError && requestData) {
+      setRequests(requestData);
+    } else {
+      setRequests([]);
+    }
+
+    setLoading(false);
+    setRefreshing(false);
+  };
+
+  useEffect(() => {
+    if (!id) return;
+    loadProfile(true);
   }, [id]);
 
   useEffect(() => {
@@ -204,45 +215,43 @@ export default function PublicProfileScreen() {
     router.push(`/messages/${convoId}`);
   };
 
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <View style={styles.loadingShell}>
-          <ActivityIndicator size="large" color="#7B6CF6" />
-          <Text style={styles.loadingText}>Loading profile...</Text>
-        </View>
-      </View>
-    );
-  }
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadProfile(false);
+  };
 
-  if (!profile) {
-    return (
-      <View style={styles.center}>
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyTitle}>Profile not found</Text>
-          <Text style={styles.emptyText}>This user profile does not exist.</Text>
-        </View>
-      </View>
-    );
-  }
+  const displayName = useMemo(() => {
+    if (!profile) return "Unknown User";
+    return profile.full_name || profile.username || profile.email || "Unknown User";
+  }, [profile]);
 
-  const displayName =
-    profile.full_name || profile.username || profile.email || "Unknown User";
+  const pendingCount = useMemo(() => {
+    return requests.filter((r) => {
+      const raw = (r.status || "").trim().toLowerCase();
+      return raw === "" || raw === "pending" || raw === "open";
+    }).length;
+  }, [requests]);
 
-  const pendingCount = requests.filter((r) => {
-    const raw = (r.status || "").trim().toLowerCase();
-    return raw === "" || raw === "pending" || raw === "open";
-  }).length;
+  const inProgressCount = useMemo(() => {
+    return requests.filter((r) => {
+      const raw = (r.status || "").trim().toLowerCase();
+      return raw === "in progress" || raw === "in_progress";
+    }).length;
+  }, [requests]);
 
-  const inProgressCount = requests.filter((r) => {
-    const raw = (r.status || "").trim().toLowerCase();
-    return raw === "in progress" || raw === "in_progress";
-  }).length;
+  const completedCount = useMemo(() => {
+    return requests.filter((r) => {
+      const raw = (r.status || "").trim().toLowerCase();
+      return raw === "completed";
+    }).length;
+  }, [requests]);
 
-  const completedCount = requests.filter((r) => {
-    const raw = (r.status || "").trim().toLowerCase();
-    return raw === "completed";
-  }).length;
+  const trustScore = useMemo(() => {
+    const base = 58;
+    const completedBoost = completedCount * 8;
+    const activityBoost = requests.length * 2;
+    return Math.min(98, base + completedBoost + activityBoost);
+  }, [completedCount, requests.length]);
 
   const bubble1Style = {
     transform: [
@@ -278,6 +287,28 @@ export default function PublicProfileScreen() {
     ],
   };
 
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <View style={styles.loadingShell}>
+          <ActivityIndicator size="large" color="#7B6CF6" />
+          <Text style={styles.loadingText}>Loading profile...</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <View style={styles.center}>
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyTitle}>Profile not found</Text>
+          <Text style={styles.emptyText}>This user profile does not exist.</Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.screen}>
       <View pointerEvents="none" style={styles.bgWrap}>
@@ -290,7 +321,13 @@ export default function PublicProfileScreen() {
         data={requests}
         keyExtractor={(item) => String(item.id)}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          isDesktop && styles.listContentDesktop,
+        ]}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
         ListHeaderComponent={
           <>
             <LinearGradient
@@ -299,7 +336,12 @@ export default function PublicProfileScreen() {
               end={{ x: 1, y: 1 }}
               style={styles.hero}
             >
-              <View style={styles.heroTopRow}>
+              <View
+                style={[
+                  styles.heroTopRow,
+                  isPhoneLike(width) && styles.heroTopRowCompact,
+                ]}
+              >
                 <View style={styles.avatarWrap}>
                   <LinearGradient
                     colors={["#F3A8AF", "#C587F9", "#7FAEFF"]}
@@ -322,13 +364,20 @@ export default function PublicProfileScreen() {
                 </View>
               </View>
 
-              <Text style={styles.name}>{displayName}</Text>
+              <Text style={[styles.name, { fontSize: isDesktop ? 32 : 28 }]}>
+                {displayName}
+              </Text>
 
               <Text style={styles.meta}>
                 {profile.suburb || "Unknown suburb"} • helping your local community
               </Text>
 
-              <View style={styles.topStatsRow}>
+              <View
+                style={[
+                  styles.topStatsRow,
+                  { flexDirection: isTablet || isDesktop ? "row" : "column" },
+                ]}
+              >
                 <View style={styles.topStatCard}>
                   <Text style={styles.topStatNumber}>{requests.length}</Text>
                   <Text style={styles.topStatLabel}>Posts</Text>
@@ -340,79 +389,100 @@ export default function PublicProfileScreen() {
                 </View>
 
                 <View style={styles.topStatCard}>
-                  <Text style={styles.topStatNumber}>{pendingCount}</Text>
-                  <Text style={styles.topStatLabel}>Pending</Text>
+                  <Text style={styles.topStatNumber}>{trustScore}</Text>
+                  <Text style={styles.topStatLabel}>Trust Score</Text>
                 </View>
               </View>
             </LinearGradient>
 
-            <View style={styles.accountCard}>
-              <View style={styles.accountHeaderRow}>
-                <Text style={styles.accountTitle}>Account</Text>
-                <Text style={styles.accountInfoTag}>INFO</Text>
+            <View
+              style={[
+                styles.topSection,
+                { flexDirection: isDesktop ? "row" : "column" },
+              ]}
+            >
+              <View style={[styles.accountCard, isDesktop && styles.topWide]}>
+                <View style={styles.accountHeaderRow}>
+                  <Text style={styles.accountTitle}>Account</Text>
+                  <Text style={styles.accountInfoTag}>INFO</Text>
+                </View>
+
+                <View style={styles.infoBlock}>
+                  <Text style={styles.infoLabel}>EMAIL</Text>
+                  <Text style={styles.infoValue}>{profile.email || "No email"}</Text>
+                </View>
+
+                <View style={styles.infoBlock}>
+                  <Text style={styles.infoLabel}>USERNAME</Text>
+                  <Text style={styles.infoValue}>
+                    {profile.username || "No username"}
+                  </Text>
+                </View>
+
+                <View style={styles.infoBlock}>
+                  <Text style={styles.infoLabel}>SUBURB</Text>
+                  <Text style={styles.infoValue}>
+                    {profile.suburb || "Unknown suburb"}
+                  </Text>
+                </View>
               </View>
 
-              <View style={styles.infoBlock}>
-                <Text style={styles.infoLabel}>EMAIL</Text>
-                <Text style={styles.infoValue}>{profile.email || "No email"}</Text>
-              </View>
+              <View style={[styles.summaryCard, isDesktop && styles.topNarrow]}>
+                <View style={styles.accountHeaderRow}>
+                  <Text style={styles.accountTitle}>Community Summary</Text>
+                  <Text style={styles.accountInfoTag}>PROFILE</Text>
+                </View>
 
-              <View style={styles.infoBlock}>
-                <Text style={styles.infoLabel}>USERNAME</Text>
-                <Text style={styles.infoValue}>
-                  {profile.username || "No username"}
+                <Text style={styles.summaryTitle}>Public activity snapshot</Text>
+                <Text style={styles.summaryText}>
+                  This user has created {requests.length} request
+                  {requests.length === 1 ? "" : "s"} and completed {completedCount}.
+                  Public profiles make help coordination faster and clearer.
                 </Text>
-              </View>
 
-              <View style={styles.infoBlock}>
-                <Text style={styles.infoLabel}>SUBURB</Text>
-                <Text style={styles.infoValue}>
-                  {profile.suburb || "Unknown suburb"}
-                </Text>
+                <TouchableOpacity
+                  style={styles.actionButtonOuter}
+                  onPress={handleMessage}
+                  disabled={messageLoading}
+                  activeOpacity={0.9}
+                >
+                  <LinearGradient
+                    colors={["#6F8EF6", "#7EA5FF", "#84B7FF"]}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
+                    style={styles.actionButton}
+                  >
+                    <Text style={styles.actionButtonText}>
+                      {messageLoading ? "Opening..." : "Message User"}
+                    </Text>
+                  </LinearGradient>
+                </TouchableOpacity>
               </View>
             </View>
 
-            <TouchableOpacity
-              style={styles.actionButtonOuter}
-              onPress={handleMessage}
-              disabled={messageLoading}
-              activeOpacity={0.9}
-            >
-              <LinearGradient
-                colors={["#6F8EF6", "#7EA5FF", "#84B7FF"]}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
-                style={styles.actionButton}
-              >
-                <Text style={styles.actionButtonText}>
-                  {messageLoading ? "Opening..." : "Message User"}
-                </Text>
-              </LinearGradient>
-            </TouchableOpacity>
-
             <View style={styles.statsGrid}>
-              <View style={styles.smallStatCard}>
+              <View style={[styles.smallStatCard, { width: statCardWidth }]}>
                 <View style={[styles.smallLine, { backgroundColor: "#A79AF7" }]} />
                 <Text style={styles.smallStatTitle}>Total Requests</Text>
                 <Text style={styles.smallStatNumber}>{requests.length}</Text>
                 <Text style={styles.smallStatSub}>Everything posted</Text>
               </View>
 
-              <View style={styles.smallStatCard}>
+              <View style={[styles.smallStatCard, { width: statCardWidth }]}>
                 <View style={[styles.smallLine, { backgroundColor: "#F2C35B" }]} />
                 <Text style={styles.smallStatTitle}>Pending</Text>
                 <Text style={styles.smallStatNumber}>{pendingCount}</Text>
                 <Text style={styles.smallStatSub}>Waiting for response</Text>
               </View>
 
-              <View style={styles.smallStatCard}>
+              <View style={[styles.smallStatCard, { width: statCardWidth }]}>
                 <View style={[styles.smallLine, { backgroundColor: "#7DB4FF" }]} />
                 <Text style={styles.smallStatTitle}>In Progress</Text>
                 <Text style={styles.smallStatNumber}>{inProgressCount}</Text>
                 <Text style={styles.smallStatSub}>Currently active</Text>
               </View>
 
-              <View style={styles.smallStatCard}>
+              <View style={[styles.smallStatCard, { width: statCardWidth }]}>
                 <View style={[styles.smallLine, { backgroundColor: "#7AD1B7" }]} />
                 <Text style={styles.smallStatTitle}>Completed</Text>
                 <Text style={styles.smallStatNumber}>{completedCount}</Text>
@@ -447,8 +517,13 @@ export default function PublicProfileScreen() {
 
           return (
             <View style={[styles.requestCard, { backgroundColor: bg }]}>
-              <View style={styles.requestCardTop}>
-                <View style={{ flex: 1, paddingRight: 10 }}>
+              <View
+                style={[
+                  styles.requestCardTop,
+                  isPhoneLike(width) && styles.requestCardTopCompact,
+                ]}
+              >
+                <View style={styles.requestTextWrap}>
                   <Text style={styles.requestTitle}>{item.title}</Text>
                   <Text style={styles.requestTime}>
                     {getTimeAgo(item.created_at)}
@@ -469,7 +544,12 @@ export default function PublicProfileScreen() {
                 {item.description || "No description provided."}
               </Text>
 
-              <View style={styles.metaRow}>
+              <View
+                style={[
+                  styles.metaRow,
+                  isPhoneLike(width) && styles.metaRowCompact,
+                ]}
+              >
                 <View style={styles.metaChip}>
                   <Text style={styles.metaChipLabel}>Address</Text>
                   <Text style={styles.metaChipValue}>
@@ -490,6 +570,10 @@ export default function PublicProfileScreen() {
       />
     </View>
   );
+}
+
+function isPhoneLike(width: number) {
+  return width < 680;
 }
 
 const styles = StyleSheet.create({
@@ -537,6 +621,12 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
 
+  listContentDesktop: {
+    maxWidth: 1180,
+    alignSelf: "center",
+    width: "100%",
+  },
+
   center: {
     flex: 1,
     backgroundColor: "#EEF0F7",
@@ -577,6 +667,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "flex-start",
     marginBottom: 16,
+  },
+
+  heroTopRowCompact: {
+    flexDirection: "column",
+    gap: 12,
+    alignItems: "flex-start",
   },
 
   avatarWrap: {
@@ -622,7 +718,6 @@ const styles = StyleSheet.create({
   },
 
   name: {
-    fontSize: 28,
     fontWeight: "900",
     color: "#232B57",
     marginBottom: 8,
@@ -636,7 +731,6 @@ const styles = StyleSheet.create({
   },
 
   topStatsRow: {
-    flexDirection: "row",
     gap: 12,
   },
 
@@ -661,13 +755,33 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 
+  topSection: {
+    gap: 14,
+    marginBottom: 14,
+  },
+
+  topWide: {
+    flex: 1.05,
+  },
+
+  topNarrow: {
+    flex: 0.95,
+  },
+
   accountCard: {
     backgroundColor: "#F4F4F6",
     borderRadius: 26,
     padding: 18,
-    marginBottom: 14,
     borderWidth: 1,
     borderColor: "#E4E5EE",
+  },
+
+  summaryCard: {
+    backgroundColor: "#F8F4FF",
+    borderRadius: 26,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: "#E7E1F6",
   },
 
   accountHeaderRow: {
@@ -706,10 +820,23 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
 
+  summaryTitle: {
+    color: "#2D345E",
+    fontSize: 16,
+    fontWeight: "900",
+    marginBottom: 8,
+  },
+
+  summaryText: {
+    color: "#69728F",
+    fontSize: 14,
+    lineHeight: 21,
+    marginBottom: 14,
+  },
+
   actionButtonOuter: {
     borderRadius: 22,
     overflow: "hidden",
-    marginBottom: 18,
   },
 
   actionButton: {
@@ -733,7 +860,6 @@ const styles = StyleSheet.create({
   },
 
   smallStatCard: {
-    width: "48.5%",
     backgroundColor: "#F4F4F6",
     borderRadius: 24,
     padding: 18,
@@ -804,6 +930,16 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "flex-start",
     marginBottom: 10,
+    gap: 10,
+  },
+
+  requestCardTopCompact: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+  },
+
+  requestTextWrap: {
+    flex: 1,
   },
 
   requestTitle: {
@@ -849,6 +985,10 @@ const styles = StyleSheet.create({
   metaRow: {
     flexDirection: "row",
     gap: 10,
+  },
+
+  metaRowCompact: {
+    flexDirection: "column",
   },
 
   metaChip: {
